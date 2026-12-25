@@ -23,7 +23,7 @@ python live.py --ssh my-server --record serve --output request.steps.json
 | 字段 | 含义 |
 | --- | --- |
 | version | 数字 1 |
-| target | train 或 serve |
+| target | train、serve 或 project |
 | sources | 文件名到逐行源码数组的映射 |
 | trace | 按时间排列的快照，每个快照是从栈顶到调用者的帧数组 |
 | trace 中的帧 | file、line（从 1 开始）、name、vars（局部变量名到显示字符串） |

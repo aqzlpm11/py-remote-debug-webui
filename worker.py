@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import threading
+import tokenize
 from pathlib import Path
 from queue import Queue, Empty
 
@@ -17,12 +18,33 @@ class DAPError(RuntimeError):
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, project=None):
+        self.project = project
+        self.root = Path(project["root"]).resolve(strict=True) if project else ROOT/"demo"
         self.proc = None
         self.seq = 0
         self.bp = {"train.py": [12], "serve.py": [15]}
         self.state = dict(status="就绪", frames=[], output="", target="train", pid=None,
                           bp=self.bp, revision=0)
+
+    def resolve(self, name):
+        path = (self.root/name).resolve(strict=True)
+        if not path.is_relative_to(self.root):
+            raise ValueError("路径超出项目目录")
+        return path
+
+    def browse(self, name):
+        path = self.resolve(name)
+        if path.is_dir():
+            return sorted((p.name + ("/" if p.is_dir() else "") for p in path.iterdir()
+                           if not p.is_symlink()), key=lambda item: (not item.endswith("/"), item.lower()))
+        if not path.is_file() or path.stat().st_size > 2_000_000:
+            raise ValueError("仅支持浏览不超过 2 MB 的文本文件")
+        with (tokenize.open(path) if path.suffix == ".py" else path.open(encoding="utf-8-sig")) as f:
+            text = f.read()
+        if "\0" in text:
+            raise ValueError("无法显示二进制文件")
+        return text.splitlines()
 
     def pump(self, proc, messages):
         try:
@@ -51,7 +73,7 @@ class Session:
     def wait(self, key):
         while key not in self.pending:
             try:
-                msg = self.inbox.get(timeout=30)
+                msg = self.inbox.get(timeout=590 if self.project and key == "halt" else 30)
             except Empty:
                 raise TimeoutError("等待调试响应超时")
             if isinstance(msg, Exception):
@@ -66,7 +88,7 @@ class Session:
                 if event == "process":
                     self.state["pid"] = body.get("systemProcessId")
                 elif event == "output" and body["category"] in ("stdout", "stderr"):
-                    self.state["output"] += body["output"]
+                    self.state["output"] = (self.state["output"] + body["output"])[-65536:]
                 elif event == "terminated":
                     self.pending["halt"] = None
                 elif event == "stopped":
@@ -79,13 +101,20 @@ class Session:
         return self.wait(self.send(command, **args))
 
     def sync(self, name):
-        res = self.call("setBreakpoints", source=dict(name=name, path=str(ROOT/"demo"/name)),
+        res = self.call("setBreakpoints", source=dict(name=name, path=str(self.resolve(name))),
                         breakpoints=[dict(line=n) for n in self.bp[name]])
         self.bp[name] = sorted({b["line"] for b in res["breakpoints"] if b.get("verified")})
 
     def start(self, target, recording=False):
-        if target not in ("train", "serve"):
-            raise ValueError("未知任务")
+        if self.project:
+            cwd = self.resolve(self.project["cwd"])
+            options = dict(self.project["launch"])
+            if "program" in options:
+                options["program"] = str(self.resolve(cwd / options["program"]))
+        else:
+            if target not in ("train", "serve"):
+                raise ValueError("未知任务")
+            cwd, options = ROOT, dict(module="demo."+target)
         self.close()
         self.state.update(target=target, output="", pid=None)
         self.inbox, self.pending = Queue(), {}
@@ -93,12 +122,12 @@ class Session:
             [sys.executable, "-B", "-m", "debugpy.adapter"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         threading.Thread(target=self.pump, args=(self.proc,self.inbox), daemon=True).start()
-        self.call("initialize", adapterID="debugpy", clientID="h200-web", linesStartAt1=True,
+        self.call("initialize", adapterID="debugpy", clientID="python-web", linesStartAt1=True,
                   columnsStartAt1=True, pathFormat="path", supportsRunInTerminalRequest=False)
         launch = self.send("launch", name=target, type="debugpy", request="launch",
-                           module="demo."+target, cwd=str(ROOT), python=[sys.executable],
+                           cwd=str(cwd), python=[sys.executable], **options,
                            console="internalConsole", justMyCode=True, subProcess=False,
-                           stopOnEntry=recording)
+                           stopOnEntry=recording or bool(self.project and not any(self.bp.values())))
         self.wait("initialized")
         for name in self.bp:
             self.sync(name)
@@ -123,9 +152,12 @@ class Session:
         # Pipeline the independent DAP requests for all frames over the same SSH stream.
         for f in self.call("stackTrace", threadId=self.tid)["stackFrames"]:
             path = f.get("source", {}).get("path", "")
-            name = Path(path).name
-            if name not in FILES or Path(path).parent != ROOT/"demo":
+            if not path or not Path(path).is_absolute():
                 continue
+            source = Path(path).resolve()
+            if not source.is_relative_to(self.root) or not source.is_file():
+                continue
+            name = source.relative_to(self.root).as_posix()
             local = {}
             ref = dict(id=f["id"])
             self.refs.append(ref)
@@ -142,7 +174,7 @@ class Session:
                 if item.get("type") in ("float","int","bool","str","Namespace","bytes"):
                     local[item["name"]] = item["value"][:100]
         if not frames:
-            raise RuntimeError("暂停位置不在示例源码内")
+            raise RuntimeError("暂停位置不在项目源码内，请核对 --root")
         self.state["frames"] = frames
 
     def close(self):
@@ -176,7 +208,7 @@ class Session:
             return
         if action == "bp":
             name, n = data["file"], data["line"]
-            if name not in FILES or not isinstance(n,int) or not 1 <= n <= len((ROOT/"demo"/name).read_bytes().splitlines()):
+            if not isinstance(n,int) or not 1 <= n <= len(self.browse(name)):
                 raise ValueError("无效断点")
             lines = self.bp.setdefault(name, [])
             if n in lines:
@@ -222,16 +254,33 @@ class Session:
 
 def main():
     import debugpy
-    session = Session()
-    paths = [Path(__file__), *(ROOT/"demo"/name for name in FILES)]
+    project = json.loads(sys.stdin.readline()) if "--project" in sys.argv else None
+    session = Session(project)
+    paths = [Path(__file__)]
+    if not project:
+        paths.extend(ROOT/"demo"/name for name in FILES)
     hashes = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
-    print(json.dumps(dict(hashes=hashes, python=sys.version.split()[0], debugpy=debugpy.__version__)), flush=True)
+    print(json.dumps(dict(hashes=hashes, python=sys.version.split()[0], debugpy=debugpy.__version__,
+                          entries=session.browse("") if project else [])), flush=True)
+    sent = set()
     try:
         for line in sys.stdin:
             request = json.loads(line)
+            if request["action"] == "browse":
+                try:
+                    response = dict(items=session.browse(request["path"]))
+                except (OSError, ValueError, SyntaxError) as exc:
+                    response = dict(error=str(exc))
+                print(json.dumps(response), flush=True)
+                continue
             try:
                 result = session.act(request["action"], request)
                 response = dict(result=result, state=session.state)
+                if project:
+                    stacks = result if request["action"] == "record" else [session.state["frames"]]
+                    names = {f["file"] for stack in stacks for f in stack}
+                    response["sources"] = {n: session.browse(n) for n in names - sent}
+                    sent.update(names)
             except (ValueError, SyntaxError, DAPError, KeyError, IndexError) as exc:
                 if request["action"] not in ("set","eval"):
                     raise

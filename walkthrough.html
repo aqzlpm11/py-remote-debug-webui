@@ -144,6 +144,7 @@ footer svg{color:var(--teal)}
 </div>
 <footer><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span id="hint" aria-live="polite"></span></footer>
 </main>
+<!-- CAPTURE -->
 <script>
 "use strict";
 let sources = {
@@ -347,7 +348,7 @@ function render(follow=true) {
     b.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5zm0 0v5h5M9 13h6M9 17h4"/></svg>');
   }
   for(const id of points) {
-    const [name,no]=id.split(":");
+    const name=id.slice(0,id.lastIndexOf(":")),no=id.slice(id.lastIndexOf(":")+1);
     const b=row("breaks",name,()=>showSource(name,+no),false,no);
     b.insertAdjacentHTML("afterbegin",'<i class="point"></i>');
   }
@@ -398,6 +399,16 @@ $("restart").onclick=()=>go(0);
 $("seek").oninput=e=>go(+e.target.value);
 $("where").onclick=()=>go(pos);
 $("open").onclick=()=>$("load").click();
+function useRecording(d,title){
+    imported=d; sources=d.sources; trace=d.trace; end=trace.length;
+    recorded.clear();points.clear();
+    trace.forEach(s=>recorded.add(key(s[0])));
+    const initial=d.target==="serve"?"serve.py:15":"train.py:12";
+    if(d.target!=="project"&&recorded.has(initial))points.add(initial);
+    $("seek").max=end-1;
+    $("info").textContent=title+" · "+end+" 个暂停点 · 仅本机读取";
+    go(0);
+}
 $("load").onchange=async e=>{
   const entry=e.target.files[0];
   if(!entry)return;
@@ -412,17 +423,11 @@ $("load").onchange=async e=>{
          typeof f.name==="string" && typeof f.file==="string" && Object.hasOwn(d.sources,f.file)
          && Number.isInteger(f.line) && f.line>0 && f.line<=d.sources[f.file].length
          && f.vars && typeof f.vars==="object" && strings(Object.values(f.vars)))))throw Error();
-    imported=d; sources=d.sources; trace=d.trace; end=trace.length;
-    recorded.clear();points.clear();
-    trace.forEach(s=>recorded.add(key(s[0])));
-    const initial=d.target==="serve"?"serve.py:15":"train.py:12";
-    if(recorded.has(initial))points.add(initial);
-    $("seek").max=end-1;
-    $("info").textContent=entry.name+" · "+end+" 个暂停点 · 仅本机读取";
-    go(0);
+    useRecording(d,entry.name);
   }catch(err){$("info").textContent="无法读取此记录。请选择本项目生成的 .steps.json 文件。"}
 };
-render();
+if($("capture"))useRecording(JSON.parse($("capture").textContent),"项目回放");
+else render();
 </script>
 </body>
 </html>

@@ -101,6 +101,9 @@ footer svg{color:var(--teal)}
 #elapsed{font:12px var(--mono);color:var(--muted)}
 .layout{height:clamp(410px,55vh,760px);min-height:410px}
 @media(max-width:810px){.layout{height:auto}#console form{gap:3px}}
+#files .row,#breaks .row,.stack{white-space:normal;overflow-wrap:anywhere;text-align:left}
+#files .row{padding-left:8px}
+.status{overflow:auto;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -123,14 +126,14 @@ footer svg{color:var(--teal)}
   <div class="layout">
     <aside id="project">
       <h2>项目文件</h2>
-      <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg>demo</div>
+      <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg><span id="folder">demo</span></div>
       <div id="files"></div>
       <section class="group"><h2>断点</h2><div id="breaks"></div>
         <div class="note">点击行号旁的圆点可切换断点。启动时会核对远端代码版本。</div>
       </section>
     </aside>
     <section class="editor" aria-label="源码">
-      <div class="status">demo / <span id="location"></span><button id="where" title="定位到当前执行行"></button></div>
+      <div class="status"><span id="location"></span><button id="where" title="定位到当前执行行"></button></div>
       <div id="code"><div class="lines"></div></div>
     </section>
     <aside id="inspect">
@@ -198,6 +201,44 @@ function row(parent, label, action, selected=false, info="") {
   return b;
 }
 
+const folders=new Map(), opened=new Map();
+async function browse(path) {
+  if(busy)return;
+  busy=true;
+  try {
+    const res=await request({action:"browse",path});
+    if(!res.items)throw Error(res.error||"读取失败");
+    return res.items;
+  }catch(err){$("hint").textContent=String(err)}
+  finally{busy=false}
+}
+async function showFile(path,n){
+  if(!Object.hasOwn(state.sources,path)&&!opened.has(path)){
+    const lines=await browse(path);
+    if(!lines)return;
+    opened.set(path,lines);
+  }
+  file=path;render();
+  if(n)$("code").querySelectorAll(".line")[n-1]?.scrollIntoView({block:"nearest"});
+  else $("code").scrollTop=0;
+}
+function tree(prefix,items,level=0){
+  for(const item of items){
+    const path=prefix+item, dir=item.endsWith("/");
+    const b=row("files",dir?(folders.has(path)?"▾ ":"▸ ")+item.slice(0,-1):item,async()=>{
+      if(!dir)return showFile(path);
+      if(!folders.delete(path)){
+        const children=await browse(path);
+        if(!children)return;
+        folders.set(path,children);
+      }
+      render();
+    },file===path);
+    b.style.paddingLeft=(8+level*12)+"px";
+    b.title=path;
+    if(dir&&folders.has(path))tree(path,folders.get(path),level+1);
+  }
+}
 function render(follow=false) {
   const {sources,bp,frames,status,pid,output}=state;
   const selected=frames[frame];
@@ -205,10 +246,12 @@ function render(follow=false) {
   $("versions").textContent=state.python?"Python "+state.python+" · debugpy "+state.debugpy:"";
   $("expr").disabled=$("run").disabled=!selected;
   for(const id of ["files","frames","variables","breaks"]) $(id).replaceChildren();
-  for(const name of Object.keys(sources)) {
-    row("files",name,()=>{ file=name; render(); $("code").scrollTop=0; },file===name);
+  $("target").hidden=!!state.project;
+  $("folder").textContent=state.label||"demo";
+  tree("",state.project?state.entries:Object.keys(sources));
+  for(const name of Object.keys(bp)) {
     for(const n of bp[name]||[]) {
-      const b=row("breaks",name,()=>{file=name;render();$("code").querySelectorAll(".line")[n-1].scrollIntoView({block:"nearest"})},false,n);
+      const b=row("breaks",name,()=>showFile(name,n),false,n);
       b.insertAdjacentHTML("afterbegin",'<i class="point"></i>');
     }
   }
@@ -226,13 +269,14 @@ function render(follow=false) {
   $("where").disabled=!frames.length;
   const content=$("code").firstElementChild;
   content.replaceChildren();
-  sources[file].forEach((source,i)=>{
+  const lines=Object.hasOwn(sources,file)?sources[file]:opened.get(file)||[];
+  lines.forEach((source,i)=>{
     const no=i+1;
     const line=document.createElement("div");
     line.className="line"+(selected?.file===file && selected.line===no ? frame?" inspect":" active" : "");
     const gutter=document.createElement("button");
     gutter.setAttribute("aria-pressed",(bp[file]||[]).includes(no));
-    gutter.disabled=!source.trim();
+    gutter.disabled=!source.trim()||!file.endsWith(".py");
     gutter.title="切换断点 "+file+":"+no;
     gutter.textContent=no;
     gutter.onclick=()=>api("bp",{file,line:no});
@@ -247,8 +291,13 @@ function render(follow=false) {
   $("log").scrollTop=$("log").scrollHeight;
   for(const id of ["into","over","out","continue","stop"]) $(id).disabled=!frames.length;
   $("restart").textContent=frames.length?"重新启动":"启动";
-  $("hint").textContent=state.host+" · demo."+state.target+(pid?" · PID "+pid:"")+" · "+status+
-    (frames.length?"　单步进入可跟踪函数，继续将运行到下一处断点或结束。":"　选好任务后点击启动。");
+  $("hint").textContent=state.host+" · "+(state.label||"demo."+state.target)+(pid?" · PID "+pid:"")+" · "+status+
+    (frames.length?"　单步进入可跟踪函数，继续将运行到下一处断点或结束。":"　点击启动可再次调试。");
+}
+async function request(data){
+  const res=await fetch("/api",{method:"POST",headers:{"X-Session":"__TOKEN__","Content-Type":"application/json"},body:JSON.stringify(data)});
+  if(!res.ok)throw Error(res.status);
+  return res.json();
 }
 async function api(action,extra={}) {
   if(busy)return;
@@ -257,12 +306,11 @@ async function api(action,extra={}) {
   document.body.classList.add("busy");
   $("hint").textContent= action==="start"?"正在校验源码并启动 debugpy…":"正在等待调试器…";
   try {
-    const res=await fetch("/api",{method:"POST",headers:{"X-Session":"__TOKEN__","Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
-    if(!res.ok)throw Error(res.status);
-    state=await res.json();
+    state=await request({action,...extra});
+    if(action==="start"){folders.clear();opened.clear()}
     if(action==="state") $("target").value=state.target;
     const follow=!["bp","eval","set"].includes(action);
-    if(follow || !state.frames[frame]) {frame=0;file=state.frames[0]?.file||state.target+".py";editor()}
+    if(follow || !state.frames[frame]) {frame=0;file=state.frames[0]?.file||(state.project?file:state.target+".py");editor()}
     if(action==="set" && !state.error)editor();
     $("result").className=state.error?"bad":"";
     $("result").textContent=state.error||state.result||"";

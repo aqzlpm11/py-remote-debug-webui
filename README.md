@@ -1,8 +1,29 @@
 # Python Remote Debug WebUI
 
-在浏览器里单步运行本机或 SSH 主机上的 Python 示例。实时模式可以打断点、查看变量、切换调用栈、求值和临时改值。离线模式从 JSON 回看一次运行，可以向前走，也可以往回看。
+在浏览器里单步运行本机或 SSH 主机上的 Python 项目。实时模式可以打断点、查看变量、切换调用栈、求值和临时改值。离线模式可以向前走，也可以往回看。
 
-界面用原生 HTML、CSS、JavaScript 编写，后端使用 Python 标准库和 debugpy。不需要 Node.js、桌面 IDE 或远端 Web 端口。当前提供训练和 HTTP 推理两个固定入口，适合学习和验证调试流程。
+界面用原生 HTML、CSS、JavaScript 编写，后端使用 Python 标准库和 debugpy。项目模式下，Agent 负责启动，用户打开链接就能调试。仓库也附带训练和 HTTP 推理示例。
+
+## 让 Agent 交付一个调试链接
+
+提供已授权的 SSH 别名、项目绝对路径、Python 解释器路径和原启动命令。可以指定断点，省略时停在入口。例如「用 my-server 的 /srv/model 和 /opt/venv/bin/python 运行 python train.py --epochs 1，停在 train.py 第 42 行，给我网页链接」。
+
+Agent 在工具目录执行以下命令。先确认目标环境已有 debugpy 和项目依赖。首次使用或助手更新时同步，项目模式只上传 worker.py，业务代码使用目标机上已有的版本。
+
+```sh
+python live.py --ssh my-server --python /opt/venv/bin/python --root /srv/model --sync
+python live.py --ssh my-server --python /opt/venv/bin/python --root /srv/model --port 0 --break-at train.py:42 -- python train.py --epochs 1
+```
+
+保持进程运行，将首次暂停后打印的本机 URL 交给用户。`--port 0` 自动选空闲端口。需要离线回看时，可将上面第二行换成下面的命令，交付单个 HTML。录制会另行执行一次程序。
+
+```sh
+python live.py --ssh my-server --python /opt/venv/bin/python --root /srv/model --record project --output run.steps.html -- python train.py --epochs 1
+```
+
+- 本机项目省略 `--ssh` 和同步步骤。模块入口写作 `-- python -m package.train ...`。原命令参数放在最后，按参数传递，不执行 Shell 拼接、管道或重定向。只支持单进程 Python 脚本和模块。
+- 用 `--cwd subdir` 指定工作目录，脚本相对工作目录，断点相对项目根目录。可重复使用 `--break-at path/to/file.py:42` 和 `--env KEY=value`。避免在命令行传递密钥。
+- 页面按需展开目录，读取上限 2 MB 的文本，跳过符号链接。调试器显示项目内的栈帧。离线记录只含执行过的源码和停点快照。请勿公开含业务代码和变量的记录。
 
 ## 选一种方式开始
 

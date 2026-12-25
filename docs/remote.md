@@ -22,9 +22,9 @@ python live.py --ssh my-server --python /home/me/.venvs/web-debug/bin/python --c
 python live.py --ssh my-server --python /home/me/.venvs/web-debug/bin/python --port 18761
 ```
 
-- `--sync` 在内存中打包 worker.py 和 example/demo 下四个固定文件，通过 SSH 的标准输入交给 tar 解压，随后执行校验。远端层级是 worker.py 和 demo/ 并列。不会上传 Git 历史、记录文件、SSH 密钥或整个工作目录。
-- `--check` 只启动助手验证解释器、debugpy 和五个文件的 SHA-256，无需运行训练。
-- 不带上述参数时启动本机服务。浏览器点击「启动」才创建 Python 调试任务。程序不依赖 VS Code，也不需要手动运行 debugpy --listen。
+- `--sync` 在内存中打包 worker.py，通过 SSH 的标准输入交给 tar 解压，随后执行校验。仅在未提供 `--root` 的示例模式下额外上传 example/demo 四个文件。不会上传 Git 历史、记录文件、SSH 密钥或整个工作目录。
+- `--check` 只启动助手验证解释器、debugpy 和工具文件的 SHA-256，无需运行训练。
+- 项目模式自动启动，在首次暂停后打印访问地址。示例模式在浏览器点击「启动」才创建任务。无需手动运行 debugpy --listen。
 - 修改代码时先停止任务，在本地修改，同步后重启本地网页服务。重新加载页面获取新令牌。Windows 和 Linux 检出统一使用 LF。
 
 ## 网页怎么做的
@@ -36,7 +36,7 @@ python live.py --ssh my-server --python /home/me/.venvs/web-debug/bin/python --p
             └─ worker.py → debugpy.adapter → demo.train 或 demo.serve
 ```
 
-浏览器用 fetch 发送动作，原生 JavaScript 绘制源码行、执行位置、可点击断点、变量与调用栈。页面的源码来自本机启动时读取的快照。后端使用 ThreadingHTTPServer，检查 Host、Origin 与页面会话令牌，用锁串行执行操作。令牌不提供多用户隔离。本机其他有权限的进程也可能访问此界面。
+浏览器用 fetch 发送动作，原生 JavaScript 绘制源码行、执行位置、可点击断点、变量与调用栈。项目模式按需读取目标机文件，示例模式使用本机快照。后端使用 ThreadingHTTPServer，检查 Host、Origin 与页面会话令牌，用锁串行执行操作。令牌不提供多用户隔离。本机其他有权限的进程也可能访问此界面。
 
 助手用行分隔 JSON 接收动作，内部用 [DAP](https://microsoft.github.io/debug-adapter-protocol/overview) 的 Content-Length 消息驱动 debugpy。initialize 和 launch 之后等待 initialized，按文件发送完整的 setBreakpoints，最后发 configurationDone。收到 stopped 后依次取 stackTrace、scopes、variables。助手把这些查询留在目标机，单次单步只需要一次 SSH 命令与回复的往返。网页右上角显示最近一次操作耗时，首次登录和创建调试器另有启动开销。
 
@@ -53,5 +53,5 @@ python live.py --ssh my-server --python /home/me/.venvs/web-debug/bin/python --p
 - SSH 失败时核对别名和认证。远端非交互 shell 的 stdout 不能输出欢迎语，否则会干扰 JSON。先运行 --check，再试 --sync。
 - 摘要不匹配时检查目录和换行符。摘要用于发现版本差异，不能证明远端可信。只连接已授权、可信的环境。
 - 服务重启后刷新标签页。访问时使用 127.0.0.1 和启动时打印的端口。刷新保留活跃服务中的暂停状态。网络断开后可能需要重新启动任务。
-- 仅支持示例的单进程和单个共享会话。变量面板只展示选定类型的局部变量，长值截断到 100 字符。复杂对象可通过表达式查看。表达式支持函数调用，不能当作只读沙箱。
-- 页面会等待程序暂停或结束，不能异步中断长任务。DAP 等待约 30 秒，本机通常等待助手回复最多 45 秒。若启动超时，先检查连接和环境负载再重试。不要在生产任务上试用。
+- 每个服务只支持单进程和单个共享会话。变量面板只展示选定类型的局部变量，长值截断到 100 字符。复杂对象可通过表达式查看。表达式支持函数调用，不能当作只读沙箱。
+- 页面会等待程序暂停或结束，不能异步中断长任务。项目模式等待下个暂停点约 10 分钟，示例模式约 30 秒。若启动超时，先检查连接和环境负载再重试。不要在生产任务上试用。
