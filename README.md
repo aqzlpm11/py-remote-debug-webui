@@ -34,6 +34,12 @@ python live.py --ssh my-server --python /opt/venv/bin/python --root /srv/model -
 | 远程实时调试 | 先同步示例，再运行 `python live.py --ssh my-server` |
 | 保存完整步骤 | `python live.py --record train`，生成 `train.steps.json` |
 
+## 键盘操作
+
+在线和离线均可按 `1` 继续、`2` 进入、`3` 跳过、`4` 跳出。点击源码选行后按 `5` 切换断点，未选行时使用当前高亮行。按 `?` 查看功能键和其他操作。
+
+在线按 `/` 聚焦表达式框，`Enter` 提交，`Esc` 退出输入或取消编辑。离线用 `←` / `→` 回退或前进一帧，`Home` 回到开头。输入、编辑变量、选中文本、操作下拉框或进度条时暂停调试快捷键。按住数字键不会连续执行。
+
 ### 本机试用
 
 使用 Python 3.10 以上，在项目根目录执行。建议使用独立虚拟环境。

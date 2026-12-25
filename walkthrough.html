@@ -98,6 +98,16 @@ footer svg{color:var(--teal)}
   .line button::before{left:6px}
   .active button::after,.inspect .num::after,.inspect button::after{left:20px}
 }
+@media(min-width:1040px){.controls button[data-key]::after{content:attr(data-key);font:12px var(--mono);border:1px solid;border-radius:4px;opacity:.76;padding:1px 4px}}
+#keys{color:var(--teal);font-size:13px;padding:6px 9px;border:1px solid var(--line);background:white}
+#keyHelp{width:min(410px,94vw);padding:18px 24px;border:none;border-radius:12px;color:var(--ink)}
+#keyHelp::backdrop{background:#10212c80}
+#keyHelp h2{padding:0 0 10px;font-size:18px}
+#keyHelp div{display:flex;justify-content:space-between;gap:8px;padding:6px 0}
+#keyHelp kbd{color:var(--teal);font:14px var(--mono)}
+#keyHelp form{text-align:right;margin-top:8px}
+#keyHelp p{margin-top:10px}
+@media(max-width:620px){header{flex-wrap:wrap;gap:6px}}
 </style>
 </head>
 <body>
@@ -107,6 +117,19 @@ footer svg{color:var(--teal)}
   <div><h1>Python 单步调试 · 离线回放</h1><p id="info">内置训练片段 · 29 个暂停点。可载入本地 .steps.json 文件，回放不执行 Python。</p></div>
   <button id="open" style="margin-left:auto;background:#d5eee8">打开记录</button>
   <input type="file" hidden id="load" accept=".json">
+  <button id="keys" type="button" aria-label="快捷键帮助">快捷键 ?</button>
+  <dialog id="keyHelp" aria-labelledby="keyTitle">
+    <h2 id="keyTitle">键盘快捷键</h2>
+    <div>继续<kbd>1 · F5</kbd></div>
+    <div>单步进入<kbd>2 · F11</kbd></div>
+    <div>单步跳过<kbd>3 · F10</kbd></div>
+    <div>单步跳出<kbd>4 · Shift+F11</kbd></div>
+    <div>切换断点<kbd>5 · F9</kbd></div>
+    <div>上一帧 / 下一帧<kbd>← / →</kbd></div>
+    <div>重新回放<kbd>Home</kbd></div>
+    <p>点击源码选行，未选行时使用当前高亮行。浏览器占用功能键时可用数字键。</p>
+    <form method="dialog"><button>关闭 · Esc</button></form>
+  </dialog>
 </header>
 <div class="shell">
   <nav class="controls" aria-label="回放控制">
@@ -317,6 +340,7 @@ function drawCode(selected, follow) {
     const text=document.createElement("code");
     text.className="codeText";
     text.innerHTML=color(source);
+    text.onclick=()=>{if(!window.getSelection().toString()&&gutter.matches("button:enabled"))gutter.focus({preventScroll:true})};
     line.append(gutter,text);
     content.append(line);
   });
@@ -426,6 +450,39 @@ $("load").onchange=async e=>{
     useRecording(d,entry.name);
   }catch(err){$("info").textContent="无法读取此记录。请选择本项目生成的 .steps.json 文件。"}
 };
+// Route shortcuts through the same buttons as pointer actions.
+const shortcuts = new Map([
+  ["1","continue"],["F5","continue"],["2","into"],["F11","into"],
+  ["3","over"],["F10","over"],["4","out"],["Shift+F11","out"],
+  ["5","breakpoint"],["F9","breakpoint"],["?","keys"],
+  ["ArrowLeft","back"],["ArrowRight","into"],["Home","restart"]
+]);
+for(const id of new Set(shortcuts.values())){
+  const button=$(id);
+  if(!button)continue;
+  const keys=[...shortcuts].filter(pair=>pair[1]===id).map(pair=>pair[0]);
+  if(["continue","into","over","out"].includes(id))button.dataset.key=keys[0];
+  button.setAttribute("aria-keyshortcuts",keys.join(" "));
+  button.title=(button.title||button.textContent.trim())+" ("+keys.join(" / ")+")";
+}
+$("keys").onclick=()=>$("keyHelp").showModal();
+document.addEventListener("keydown",e=>{
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.altKey||e.metaKey||$("keyHelp").open)return;
+
+  if(!window.getSelection().isCollapsed)return;
+  const protectedArea='input,textarea,select,option,form,dialog,[contenteditable],[role="textbox"],[role="combobox"],[role="spinbutton"],[role="slider"],#console';
+  if(e.composedPath().some(el=>el.matches?.(protectedArea)))return;
+  const key=e.key;
+  const id=shortcuts.get(e.shiftKey&&key!=="?"?"Shift+"+key:key);
+  if(!id)return;
+  e.preventDefault();
+  if(e.repeat)return;
+
+  const button=id==="breakpoint"
+    ? document.querySelector("#code button:focus")||document.querySelector("#code .active button,#code .inspect button")
+    : $(id);
+  button?.click();
+});
 if($("capture"))useRecording(JSON.parse($("capture").textContent),"项目回放");
 else render();
 </script>

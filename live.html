@@ -104,6 +104,16 @@ footer svg{color:var(--teal)}
 #files .row,#breaks .row,.stack{white-space:normal;overflow-wrap:anywhere;text-align:left}
 #files .row{padding-left:8px}
 .status{overflow:auto;white-space:nowrap}
+@media(min-width:1040px){.controls button[data-key]::after{content:attr(data-key);font:12px var(--mono);border:1px solid;border-radius:4px;opacity:.76;padding:1px 4px}}
+#keys{color:var(--teal);font-size:13px;padding:6px 9px;border:1px solid var(--line);background:white}
+#keyHelp{width:min(410px,94vw);padding:18px 24px;border:none;border-radius:12px;color:var(--ink)}
+#keyHelp::backdrop{background:#10212c80}
+#keyHelp h2{padding:0 0 10px;font-size:18px}
+#keyHelp div{display:flex;justify-content:space-between;gap:8px;padding:6px 0}
+#keyHelp kbd{color:var(--teal);font:14px var(--mono)}
+#keyHelp form{text-align:right;margin-top:8px}
+#keyHelp p{margin-top:10px}
+@media(max-width:620px){header{flex-wrap:wrap;gap:6px}}
 </style>
 </head>
 <body>
@@ -112,6 +122,20 @@ footer svg{color:var(--teal)}
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h18M6 16h6M6 26h18"/><circle cx="21" cy="16" r="5" fill="#b3f6d3" stroke="none"/></svg></div>
   <div><h1>Python 单步调试 · <span id="host">实时</span></h1><p>点击行号设置断点，点击变量修改值。求值会执行 Python，可能影响运行状态。</p></div>
   <div class="meta"><span id="versions"></span><br><span id="elapsed"></span></div>
+  <button id="keys" type="button" aria-label="快捷键帮助">快捷键 ?</button>
+  <dialog id="keyHelp" aria-labelledby="keyTitle">
+    <h2 id="keyTitle">键盘快捷键</h2>
+    <div>继续（未运行时 F5 启动）<kbd>1 · F5</kbd></div>
+    <div>单步进入<kbd>2 · F11</kbd></div>
+    <div>单步跳过<kbd>3 · F10</kbd></div>
+    <div>单步跳出<kbd>4 · Shift+F11</kbd></div>
+    <div>切换断点<kbd>5 · F9</kbd></div>
+    <div>停止任务<kbd>Shift+F5</kbd></div>
+    <div>聚焦表达式框<kbd>/</kbd></div>
+    <div>提交 / 退出输入<kbd>Enter / Esc</kbd></div>
+    <p>点击源码选行，未选行时使用当前高亮行。浏览器占用功能键时可用数字键。</p>
+    <form method="dialog"><button>关闭 · Esc</button></form>
+  </dialog>
 </header>
 <div class="shell">
   <nav class="controls" aria-label="调试控制">
@@ -279,10 +303,14 @@ function render(follow=false) {
     gutter.disabled=!source.trim()||!file.endsWith(".py");
     gutter.title="切换断点 "+file+":"+no;
     gutter.textContent=no;
-    gutter.onclick=()=>api("bp",{file,line:no});
+    gutter.onclick=async()=>{
+      await api("bp",{file,line:no});
+      content.children[i]?.firstChild.focus({preventScroll:true});
+    };
     const text=document.createElement("code");
     text.className="codeText";
     text.innerHTML=color(source);
+    text.onclick=()=>{if(!window.getSelection().toString()&&gutter.matches("button:enabled"))gutter.focus({preventScroll:true})};
     line.append(gutter,text);
     content.append(line);
   });
@@ -324,5 +352,43 @@ $("where").onclick=()=>{frame=0;file=state.frames[0].file;editor();render(true)}
 for(const [id,action] of Object.entries({into:"stepIn",over:"next",out:"stepOut",continue:"continue",stop:"stop"})) $(id).onclick=()=>api(action);
 $("restart").onclick=()=>api("start",{target:$("target").value});
 $("shutdown").onclick=()=>{if(confirm("停止当前任务并关闭本机网页服务？"))api("shutdown")};
+// Route shortcuts through the same buttons as pointer actions.
+const shortcuts = new Map([
+  ["1","continue"],["F5","continue"],["2","into"],["F11","into"],
+  ["3","over"],["F10","over"],["4","out"],["Shift+F11","out"],
+  ["5","breakpoint"],["F9","breakpoint"],["?","keys"],
+  ["/","expr"],["Shift+F5","stop"]
+]);
+for(const id of new Set(shortcuts.values())){
+  const button=$(id);
+  if(!button)continue;
+  const keys=[...shortcuts].filter(pair=>pair[1]===id).map(pair=>pair[0]);
+  if(["continue","into","over","out"].includes(id))button.dataset.key=keys[0];
+  button.setAttribute("aria-keyshortcuts",keys.join(" "));
+  button.title=(button.title||button.textContent.trim())+" ("+keys.join(" / ")+")";
+}
+$("keys").onclick=()=>$("keyHelp").showModal();
+document.addEventListener("keydown",e=>{
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.altKey||e.metaKey||$("keyHelp").open)return;
+  if(e.key==="Escape" && e.target===$("expr")){
+    if(editing)editor();
+    $("expr").blur();
+    return;
+  }
+  if(editing||!window.getSelection().isCollapsed)return;
+  const protectedArea='input,textarea,select,option,form,dialog,[contenteditable],[role="textbox"],[role="combobox"],[role="spinbutton"],[role="slider"],#console';
+  if(e.composedPath().some(el=>el.matches?.(protectedArea)))return;
+  const key=e.key;
+  const id=shortcuts.get(e.shiftKey&&key!=="?"?"Shift+"+key:key);
+  if(!id)return;
+  e.preventDefault();
+  if(e.repeat||busy||!state)return;
+  if(id==="expr")return $("expr").focus();
+  if(key==="F5"&&!state.frames.length)return $("restart").click();
+  const button=id==="breakpoint"
+    ? document.querySelector("#code button:focus")||document.querySelector("#code .active button,#code .inspect button")
+    : $(id);
+  button?.click();
+});
 api("state");
 </script></body></html>
