@@ -1,0 +1,44 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "训练示例 · 跨文件单步",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "demo.train",
+      "cwd": "${workspaceFolder}/example",
+      "args": ["--steps", "3"],
+      "console": "internalConsole",
+      "justMyCode": true,
+      "subProcess": false
+    },
+    {
+      "name": "推理示例 · 自动发送一次 HTTP 请求",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "demo.serve",
+      "cwd": "${workspaceFolder}/example",
+      "console": "internalConsole",
+      "justMyCode": true,
+      "subProcess": false
+    },
+    {
+      "name": "当前 Python 文件 · 入口暂停",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${file}",
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": true,
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "subProcess": false
+    },
+    {
+      "name": "附加到任务 · 本机回环 45678",
+      "type": "debugpy",
+      "request": "attach",
+      "connect": {"host": "127.0.0.1", "port": 45678},
+      "justMyCode": true
+    }
+  ]
+}

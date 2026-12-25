@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Python 单步调试 · h200 实时调试</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142b38;--muted:#57717c;--line:#dbe3e6;--teal:#007562;--tint:#e3f4ef;--red:#e94b55;--mono:Consolas,"SFMono-Regular",monospace}
+body{margin:0;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;background:#f1f5f6;color:var(--ink)}
+main{margin:0 auto;max-width:1460px;padding:clamp(16px,3vh,40px) 3vw}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:transparent;border:0;font:inherit;color:inherit;cursor:pointer;border-radius:6px;padding:8px 12px;white-space:nowrap}
+button:hover:enabled{background:#e7f0f2}
+button:disabled{opacity:.44;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #119fd3;outline-offset:-2px}
+svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+header,.row,.controls,.status,.playback,.pair{display:flex;align-items:center;gap:10px}
+header{margin:0 0 19px;gap:16px}
+.logo{width:46px;height:46px;background:#006c5b;color:#fff;display:grid;place-items:center;border-radius:12px}
+.logo svg{width:31px;height:31px}
+h1{font-size:23px;letter-spacing:.015em;margin:0}
+p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.meta{margin-left:auto;text-align:right;font:13px/1.8 var(--mono);color:var(--muted)}
+.shell{border:1px solid #ccdadf;border-radius:13px;box-shadow:0 8px 28px #233a4810;overflow:hidden;background:#fff}
+.controls{padding:11px 16px;border-bottom:1px solid var(--line);gap:6px}
+#continue{background:var(--teal);color:white;padding-inline:20px}
+#continue:hover{background:#035347}
+.controls svg{width:19px;height:19px}
+.controls .rule{height:21px;width:1px;background:var(--line);margin:0 5px}
+#restart{margin-left:auto}
+.layout{display:grid;grid-template-columns:clamp(174px,16%,240px) minmax(0,1fr) clamp(224px,21%,298px);min-height:472px;height:clamp(472px,64vh,770px)}
+aside{overflow:auto;padding:0 10px}
+h2{font-size:13px;margin:0;padding:17px 9px 11px;font-weight:650;letter-spacing:.04em}
+.group{border-top:1px solid var(--line);margin-top:17px}
+.row{font:14px/1.5 var(--mono);padding:8px 10px;width:100%;justify-content:flex-start;gap:9px}
+.row.selected{background:var(--tint);color:var(--teal);font-weight:bold}
+.folder{font-weight:bold;gap:8px}
+#files button{padding-left:28px}
+#files svg{color:#3276ad}
+.row small{font:12px var(--mono);margin-left:auto;color:var(--muted)}
+.point{height:10px;width:10px;border-radius:50%;background:var(--red);display:inline-block;flex-shrink:0}
+.note{color:var(--muted);font-size:12px;line-height:1.8;margin:12px 9px}
+.status{background:#223341;height:44px;color:#bbcad6;padding:0 18px;font:13px var(--mono)}
+#location{font-weight:600;color:white}
+#where{margin-left:auto;color:#f8d082;padding:4px 6px;font:12px "Microsoft YaHei",sans-serif}
+#where:hover:enabled{background:#34485b}
+.editor{min-width:0;min-height:0;display:flex;flex-direction:column;background:#172531;color:#dee8ef}
+#code{overflow:auto;padding:10px 0;flex:1;scrollbar-color:#526576 #172531}
+.lines{width:max-content;min-width:100%}
+.line{display:flex;align-items:center;white-space:pre;min-height:clamp(21px,2.85vh,29px);font:clamp(13px,1.08vw,16px)/1.5 var(--mono);padding-right:17px}
+.line.active{background:#423e30;box-shadow:inset 3px 0 #f1c567}
+.line.inspect{background:#2a455a;box-shadow:inset 3px 0 #7ec5ff}
+.line button,.num{font:13px var(--mono);color:#92a7b9;display:flex;gap:0;align-items:center;width:75px;justify-content:flex-end;padding:0 15px 0 0;height:21px;margin-right:8px;position:relative}
+.line button:hover:enabled{background:#344756}
+.line button::before{content:"";width:9px;height:9px;border-radius:50%;left:10px;position:absolute;background:#607985}
+.line button:hover::before,.line button[aria-pressed=true]::before{background:#ff6c72;box-shadow:0 0 0 2px #ff6c722b}
+.active button::after,.inspect .num::after,.inspect button::after{content:"";position:absolute;left:25px;border-left:7px solid #f7c35f;border-block:5px solid transparent}
+.codeText{font:inherit}
+.kw{color:#cca9ff}.str{color:#9cddbf}.fn{color:#82ceff}.digit{color:#ffbe85}.comment{color:#9bafbe}
+.pair{justify-content:space-between;font:14px var(--mono);padding:9px 10px}
+.pair b{color:#006854;font-weight:600}
+.pair.changed{background:#fff2d9;border-radius:5px}
+.stack{gap:5px;font-size:13px}
+.stack small{font-size:12px}
+.playback{border-top:1px solid var(--line);padding:15px 18px;gap:16px}
+.playback button{background:#f1f5f6;font-size:13px;padding:7px 10px}
+#position{font:13px var(--mono);min-width:65px}
+input{accent-color:var(--teal);width:100%;flex:1;min-width:40px;cursor:pointer}
+#iteration{font-size:13px;font-weight:600;color:var(--teal)}
+footer{display:flex;align-items:center;gap:9px;font-size:13px;color:#385362;padding:16px 3px 0}
+footer svg{color:var(--teal)}
+@media(max-width:1000px){
+  main{padding:16px 12px}.layout{grid-template-columns:150px minmax(0,1fr) 202px}
+  aside{padding:0 5px}.row{padding-inline:6px}#files button{padding-left:12px}
+  .controls{padding:8px;gap:2px}.meta{display:none}.line button,.num{margin-right:0;width:62px;padding-right:9px}
+}
+@media(max-width:810px){
+  .layout{display:flex;flex-direction:column;height:auto}.editor{height:465px}
+  aside{display:flex;overflow:auto;padding:5px 8px}.group{margin:0;border:0}
+  #project h2,.folder,#project .note,#project .group{display:none}#files{display:flex}
+  #files button{font-size:13px;width:auto;padding:6px 9px}
+  #inspect section{width:50%;padding:0 4px}h2{padding:8px}.pair{padding:5px 7px;font-size:13px}
+  .stack{flex-wrap:wrap;white-space:normal;font-size:13px;padding:6px}.stack small{margin-left:0}
+  header{gap:10px;margin-bottom:12px}.logo{display:none}h1{font-size:20px}
+  .controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+  .controls button{font-size:12px;flex-direction:column;gap:4px;padding:6px 0}
+  #restart{margin:0}.rule{display:none}.playback{gap:7px;padding:10px 8px}
+  .playback button{font-size:12px;padding:7px 5px}.playback svg{display:none}
+  #iteration{font-size:12px}p{font-size:12px}.status{padding:0 8px}.line{font-size:12px}
+}
+#target{margin-left:auto;padding:8px;border:1px solid #ccc;border-radius:6px}#restart{margin:0;background:#e3f4ef;color:#007562}#stop{color:#ad3030}#log{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.busy .shell{pointer-events:none;opacity:.72}.pair{overflow-wrap:anywhere}.pair b{max-width:60%}@media(max-width:810px){.controls{display:flex;flex-wrap:wrap;justify-content:space-around}#target{margin-left:0}.controls button{padding:6px}#files{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h18M6 16h6M6 26h18"/><circle cx="21" cy="16" r="5" fill="#b3f6d3" stroke="none"/></svg></div>
+  <div><h1>Python 单步调试 · h200 实时调试</h1><p>通过 SSH 控制远端 Python 进程。点击行号添加断点，切换栈帧查看局部变量。</p></div>
+  <div class="meta">Python 3.10.12<br>debugpy 1.8.17</div>
+</header>
+<div class="shell">
+  <nav class="controls" aria-label="调试控制">
+    <button id="continue" title="继续到下一处断点"><svg viewBox="0 0 24 24"><path d="M5 4v16l13-8Z" fill="currentColor" stroke="none"/><path d="M20 5v14"/></svg>继续</button>
+    <i class="rule"></i>
+    <button id="into" title="Step Into"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5"/><circle cx="12" cy="20" r="1.4" fill="currentColor"/></svg>单步进入</button>
+    <button id="over" title="Step Over"><svg viewBox="0 0 24 24"><path d="M3 13a9 9 0 0 1 18 0m-6-4 6 4 1-7"/><circle cx="12" cy="18" r="1.6" fill="currentColor"/></svg>单步跳过</button>
+    <button id="out" title="Step Out"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><circle cx="12" cy="20" r="1.4" fill="currentColor"/></svg>单步跳出</button>
+    <select id="target" aria-label="选择下次启动任务"><option value="train">训练示例</option><option value="serve">推理示例</option></select>
+    <button id="restart">启动</button><button id="stop">停止</button>
+  </nav>
+  <div class="layout">
+    <aside id="project">
+      <h2>项目文件</h2>
+      <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg>demo</div>
+      <div id="files"></div>
+      <section class="group"><h2>断点</h2><div id="breaks"></div>
+        <div class="note">点击行号旁的圆点可切换断点。启动时会核对远端代码版本。</div>
+      </section>
+    </aside>
+    <section class="editor" aria-label="源码">
+      <div class="status">demo / <span id="location"></span><button id="where" title="定位到当前执行行"></button></div>
+      <div id="code"><div class="lines"></div></div>
+    </section>
+    <aside id="inspect">
+      <section><h2>局部变量</h2><div id="variables"></div></section>
+      <section class="group"><h2>调用栈</h2><div id="frames"></div></section>
+    </aside>
+  </div>
+  <div class="playback">
+    <strong>远端输出</strong><pre id="log"></pre><button id="shutdown">关闭服务</button>
+  </div>
+</div>
+<footer><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span id="hint" aria-live="polite"></span></footer>
+</main>
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const key = f => f.file + ":" + f.line;
+let state, frame=0, file="train.py", busy=false;
+function escapeHTML(s) {
+  return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+}
+function color(line) {
+  return escapeHTML(line).replace(/#.*|f?"[^"]*"|f?'[^']*'|\b(?:import|from|def|if|for|in|return|class|with|try|as|finally)\b|\b\d+\.?\d*|\b\w+(?=\()/g,
+    token => {
+      const cls = token[0]==="#" ? "comment" : /["']/.test(token) ? "str" :
+        /^\d/.test(token) ? "digit" : /^(import|from|def|if|for|in|return|class|with|try|as|finally)$/.test(token) ? "kw" : "fn";
+      return '<span class="'+cls+'">'+token+'</span>';
+    });
+}
+function row(parent, label, action, selected=false, info="") {
+  const b=document.createElement("button");
+  b.className="row"+(selected?" selected":"");
+  b.textContent=label;
+  if(info) {
+    const meta=document.createElement("small");
+    meta.textContent=info;
+    b.append(meta);
+  }
+  b.onclick=action;
+  $(parent).append(b);
+  return b;
+}
+
+function render(follow=false) {
+  const {sources,bp,frames,status,pid,output}=state;
+  const selected=frames[frame];
+  for(const id of ["files","frames","variables","breaks"]) $(id).replaceChildren();
+  for(const name of Object.keys(sources)) {
+    row("files",name,()=>{ file=name; render(); $("code").scrollTop=0; },file===name);
+    for(const n of bp[name]||[]) {
+      const b=row("breaks",name,()=>{file=name;render();$("code").querySelectorAll(".line")[n-1].scrollIntoView({block:"nearest"})},false,n);
+      b.insertAdjacentHTML("afterbegin",'<i class="point"></i>');
+    }
+  }
+  frames.forEach((f,i)=>row("frames",f.name,()=>{frame=i;file=f.file;render(true)},i===frame,key(f)).classList.add("stack"));
+  for(const [name,v] of Object.entries(selected?.vars||{})) {
+    const div=document.createElement("div");
+    div.className="pair";
+    div.innerHTML="<span>"+escapeHTML(name)+"</span><b>"+escapeHTML(v)+"</b>";
+    $("variables").append(div);
+  }
+  $("location").textContent=file;
+  $("where").textContent=status+(frames.length?" · "+key(frames[0]):"");
+  $("where").disabled=!frames.length;
+  const content=$("code").firstElementChild;
+  content.replaceChildren();
+  sources[file].forEach((source,i)=>{
+    const no=i+1;
+    const line=document.createElement("div");
+    line.className="line"+(selected?.file===file && selected.line===no ? frame?" inspect":" active" : "");
+    const gutter=document.createElement("button");
+    gutter.setAttribute("aria-pressed",(bp[file]||[]).includes(no));
+    gutter.disabled=!source.trim();
+    gutter.title="切换断点 "+file+":"+no;
+    gutter.textContent=no;
+    gutter.onclick=()=>api("bp",{file,line:no});
+    const text=document.createElement("code");
+    text.className="codeText";
+    text.innerHTML=color(source);
+    line.append(gutter,text);
+    content.append(line);
+  });
+  if(follow) content.querySelector(".active,.inspect")?.scrollIntoView({block:"nearest"});
+  $("log").textContent=output||"等待程序输出";
+  $("log").scrollTop=$("log").scrollHeight;
+  for(const id of ["into","over","out","continue","stop"]) $(id).disabled=!frames.length;
+  $("restart").textContent=frames.length?"重新启动":"启动";
+  $("hint").textContent="h200 · demo."+state.target+(pid?" · PID "+pid:"")+" · "+status+
+    (frames.length?"　单步进入可跟踪函数，继续将运行到下一处断点或结束。":"　选好任务后点击启动。");
+}
+async function api(action,extra={}) {
+  if(busy)return;
+  busy=true;
+  document.body.classList.add("busy");
+  $("hint").textContent= action==="start"?"正在连接 h200、校验源码并启动 debugpy…":"正在等待调试器…";
+  try {
+    const res=await fetch("/api",{method:"POST",headers:{"X-Session":"__TOKEN__","Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
+    if(!res.ok)throw Error(res.status);
+    state=await res.json();
+    if(action==="state") $("target").value=state.target;
+    if(action!=="bp") {frame=0;file=state.frames[0]?.file||state.target+".py"}
+    render(action!=="bp");
+    if(action==="shutdown") $("hint").textContent="服务已关闭";
+  }catch(e){$("hint").textContent="本地服务不可用，请检查服务并刷新页面。"+e}
+  finally{busy=false;document.body.classList.remove("busy")}
+}
+$("where").onclick=()=>{frame=0;file=state.frames[0].file;render(true)};
+for(const [id,action] of Object.entries({into:"stepIn",over:"next",out:"stepOut",continue:"continue",stop:"stop"})) $(id).onclick=()=>api(action);
+$("restart").onclick=()=>api("start",{target:$("target").value});
+$("shutdown").onclick=()=>{if(confirm("停止当前任务并关闭本机网页服务？"))api("shutdown")};
+api("state");
+</script></body></html>
