@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Python 单步调试 · h200 实时调试</title>
+<title>Python 单步调试</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#142b38;--muted:#57717c;--line:#dbe3e6;--teal:#007562;--tint:#e3f4ef;--red:#e94b55;--mono:Consolas,"SFMono-Regular",monospace}
@@ -90,14 +90,25 @@ footer svg{color:var(--teal)}
   #iteration{font-size:12px}p{font-size:12px}.status{padding:0 8px}.line{font-size:12px}
 }
 #target{margin-left:auto;padding:8px;border:1px solid #ccc;border-radius:6px}#restart{margin:0;background:#e3f4ef;color:#007562}#stop{color:#ad3030}#log{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.busy .shell{pointer-events:none;opacity:.72}.pair{overflow-wrap:anywhere}.pair b{max-width:60%}@media(max-width:810px){.controls{display:flex;flex-wrap:wrap;justify-content:space-around}#target{margin-left:0}.controls button{padding:6px}#files{flex-wrap:wrap}}
+#console{border-top:1px solid var(--line);padding:10px 16px}
+#console form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#expr{min-width:125px;flex:1;font:14px var(--mono);border:1px solid #bacdd2;border-radius:6px;padding:9px;cursor:text}
+#run{background:var(--teal);color:white}
+#result{display:block;font:14px/1.6 var(--mono);color:var(--teal);white-space:pre-wrap;overflow-wrap:anywhere}
+#result.bad{color:#a32c32}
+#variables button{width:100%;white-space:normal;text-align:left}
+#variables b{text-decoration:underline dotted;text-underline-offset:4px}
+#elapsed{font:12px var(--mono);color:var(--muted)}
+.layout{height:clamp(410px,55vh,760px);min-height:410px}
+@media(max-width:810px){.layout{height:auto}#console form{gap:3px}}
 </style>
 </head>
 <body>
 <main>
 <header>
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h18M6 16h6M6 26h18"/><circle cx="21" cy="16" r="5" fill="#b3f6d3" stroke="none"/></svg></div>
-  <div><h1>Python 单步调试 · h200 实时调试</h1><p>通过 SSH 控制远端 Python 进程。点击行号添加断点，切换栈帧查看局部变量。</p></div>
-  <div class="meta">Python 3.10.12<br>debugpy 1.8.17</div>
+  <div><h1>Python 单步调试 · <span id="host">实时</span></h1><p>点击行号设置断点，点击变量修改值。求值会执行 Python，可能影响运行状态。</p></div>
+  <div class="meta"><span id="versions"></span><br><span id="elapsed"></span></div>
 </header>
 <div class="shell">
   <nav class="controls" aria-label="调试控制">
@@ -127,8 +138,16 @@ footer svg{color:var(--teal)}
       <section class="group"><h2>调用栈</h2><div id="frames"></div></section>
     </aside>
   </div>
+  <section id="console">
+    <form id="evaluate">
+      <label for="expr" id="context">表达式</label>
+      <input id="expr" autocomplete="off" placeholder="例如 weight * x" maxlength="600" required>
+      <button id="run">求值</button><button type="button" id="cancel" hidden>取消修改</button>
+    </form>
+    <output id="result"></output>
+  </section>
   <div class="playback">
-    <strong>远端输出</strong><pre id="log"></pre><button id="shutdown">关闭服务</button>
+    <strong>程序输出</strong><pre id="log"></pre><button id="shutdown">关闭服务</button>
   </div>
 </div>
 <footer><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span id="hint" aria-live="polite"></span></footer>
@@ -139,6 +158,21 @@ footer svg{color:var(--teal)}
 const $ = id => document.getElementById(id);
 const key = f => f.file + ":" + f.line;
 let state, frame=0, file="train.py", busy=false;
+let editing=null;
+function editor(name=null,value=""){
+  editing=name;
+  $("expr").value=value;
+  $("run").textContent=name?"应用修改":"求值";
+  $("context").textContent=name?"修改 "+name:"表达式 · "+(state.frames[frame]?.name||"未暂停");
+  $("cancel").style.display=name?"inline-flex":"none";
+  $("result").textContent="";
+  if(name){$("expr").focus();$("expr").select()}
+}
+$("cancel").onclick=()=>editor();
+$("evaluate").onsubmit=e=>{
+  e.preventDefault();
+  if(!busy && state.frames[frame]) api(editing?"set":"eval",{name:editing,expression:$("expr").value,frame,pause:state.pause});
+};
 function escapeHTML(s) {
   return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 }
@@ -167,6 +201,9 @@ function row(parent, label, action, selected=false, info="") {
 function render(follow=false) {
   const {sources,bp,frames,status,pid,output}=state;
   const selected=frames[frame];
+  $("host").textContent=state.host;
+  $("versions").textContent=state.python?"Python "+state.python+" · debugpy "+state.debugpy:"";
+  $("expr").disabled=$("run").disabled=!selected;
   for(const id of ["files","frames","variables","breaks"]) $(id).replaceChildren();
   for(const name of Object.keys(sources)) {
     row("files",name,()=>{ file=name; render(); $("code").scrollTop=0; },file===name);
@@ -175,9 +212,11 @@ function render(follow=false) {
       b.insertAdjacentHTML("afterbegin",'<i class="point"></i>');
     }
   }
-  frames.forEach((f,i)=>row("frames",f.name,()=>{frame=i;file=f.file;render(true)},i===frame,key(f)).classList.add("stack"));
+  frames.forEach((f,i)=>row("frames",f.name,()=>{frame=i;file=f.file;editor();render(true)},i===frame,key(f)).classList.add("stack"));
   for(const [name,v] of Object.entries(selected?.vars||{})) {
-    const div=document.createElement("div");
+    const div=document.createElement("button");
+    div.title="修改 "+name;
+    div.onclick=()=>editor(name,v);
     div.className="pair";
     div.innerHTML="<span>"+escapeHTML(name)+"</span><b>"+escapeHTML(v)+"</b>";
     $("variables").append(div);
@@ -208,26 +247,32 @@ function render(follow=false) {
   $("log").scrollTop=$("log").scrollHeight;
   for(const id of ["into","over","out","continue","stop"]) $(id).disabled=!frames.length;
   $("restart").textContent=frames.length?"重新启动":"启动";
-  $("hint").textContent="h200 · demo."+state.target+(pid?" · PID "+pid:"")+" · "+status+
+  $("hint").textContent=state.host+" · demo."+state.target+(pid?" · PID "+pid:"")+" · "+status+
     (frames.length?"　单步进入可跟踪函数，继续将运行到下一处断点或结束。":"　选好任务后点击启动。");
 }
 async function api(action,extra={}) {
   if(busy)return;
   busy=true;
+  const started=performance.now();
   document.body.classList.add("busy");
-  $("hint").textContent= action==="start"?"正在连接 h200、校验源码并启动 debugpy…":"正在等待调试器…";
+  $("hint").textContent= action==="start"?"正在校验源码并启动 debugpy…":"正在等待调试器…";
   try {
     const res=await fetch("/api",{method:"POST",headers:{"X-Session":"__TOKEN__","Content-Type":"application/json"},body:JSON.stringify({action,...extra})});
     if(!res.ok)throw Error(res.status);
     state=await res.json();
     if(action==="state") $("target").value=state.target;
-    if(action!=="bp") {frame=0;file=state.frames[0]?.file||state.target+".py"}
-    render(action!=="bp");
+    const follow=!["bp","eval","set"].includes(action);
+    if(follow || !state.frames[frame]) {frame=0;file=state.frames[0]?.file||state.target+".py";editor()}
+    if(action==="set" && !state.error)editor();
+    $("result").className=state.error?"bad":"";
+    $("result").textContent=state.error||state.result||"";
+    render(follow);
+    $("elapsed").textContent=Math.round(performance.now()-started)+" ms";
     if(action==="shutdown") $("hint").textContent="服务已关闭";
   }catch(e){$("hint").textContent="本地服务不可用，请检查服务并刷新页面。"+e}
   finally{busy=false;document.body.classList.remove("busy")}
 }
-$("where").onclick=()=>{frame=0;file=state.frames[0].file;render(true)};
+$("where").onclick=()=>{frame=0;file=state.frames[0].file;editor();render(true)};
 for(const [id,action] of Object.entries({into:"stepIn",over:"next",out:"stepOut",continue:"continue",stop:"stop"})) $(id).onclick=()=>api(action);
 $("restart").onclick=()=>api("start",{target:$("target").value});
 $("shutdown").onclick=()=>{if(confirm("停止当前任务并关闭本机网页服务？"))api("shutdown")};
