@@ -28,20 +28,19 @@ p{margin:3px 0 0;color:var(--muted);font-size:13px}
 #continue:hover{background:#035347}
 .controls svg{width:19px;height:19px}
 .controls .rule{height:21px;width:1px;background:var(--line);margin:0 5px}
-#restart{margin-left:auto}
-.layout{display:grid;grid-template-columns:clamp(174px,16%,240px) minmax(0,1fr) clamp(224px,21%,298px);min-height:472px;height:clamp(472px,64vh,770px)}
+#restart{margin-left:auto;background:var(--tint);color:var(--teal)}
+.layout{display:grid;grid-template-columns:clamp(174px,16%,240px) minmax(0,1fr) clamp(224px,21%,298px);min-height:410px;height:clamp(410px,55vh,760px)}
 aside{overflow:auto;padding:0 10px}
 h2{font-size:13px;margin:0;padding:17px 9px 11px;font-weight:650;letter-spacing:.04em}
 .group{border-top:1px solid var(--line);margin-top:17px}
 .row{font:14px/1.5 var(--mono);padding:8px 10px;width:100%;justify-content:flex-start;gap:9px}
 .row.selected{background:var(--tint);color:var(--teal);font-weight:bold}
 .folder{font-weight:bold;gap:8px}
-#files button{padding-left:28px}
-#files svg{color:#3276ad}
+
 .row small{font:12px var(--mono);margin-left:auto;color:var(--muted)}
 .point{height:10px;width:10px;border-radius:50%;background:var(--red);display:inline-block;flex-shrink:0}
 .note{color:var(--muted);font-size:12px;line-height:1.8;margin:12px 9px}
-.status{background:#223341;height:44px;color:#bbcad6;padding:0 18px;font:13px var(--mono)}
+.status{overflow:auto;white-space:nowrap;background:#223341;height:44px;color:#bbcad6;padding:0 18px;font:13px var(--mono)}
 #location{font-weight:600;color:white}
 #where{margin-left:auto;color:#f8d082;padding:4px 6px;font:12px "Microsoft YaHei",sans-serif}
 #where:hover:enabled{background:#34485b}
@@ -51,29 +50,26 @@ h2{font-size:13px;margin:0;padding:17px 9px 11px;font-weight:650;letter-spacing:
 .line{display:flex;align-items:center;white-space:pre;min-height:clamp(21px,2.85vh,29px);font:clamp(13px,1.08vw,16px)/1.5 var(--mono);padding-right:17px}
 .line.active{background:#423e30;box-shadow:inset 3px 0 #f1c567}
 .line.inspect{background:#2a455a;box-shadow:inset 3px 0 #7ec5ff}
-.line button,.num{font:13px var(--mono);color:#92a7b9;display:flex;gap:0;align-items:center;width:75px;justify-content:flex-end;padding:0 15px 0 0;height:21px;margin-right:8px;position:relative}
+.line button{font:13px var(--mono);color:#92a7b9;display:flex;gap:0;align-items:center;width:75px;justify-content:flex-end;padding:0 15px 0 0;height:21px;margin-right:8px;position:relative}
 .line button:hover:enabled{background:#344756}
 .line button::before{content:"";width:9px;height:9px;border-radius:50%;left:10px;position:absolute;background:#607985}
 .line button:hover::before,.line button[aria-pressed=true]::before{background:#ff6c72;box-shadow:0 0 0 2px #ff6c722b}
-.active button::after,.inspect .num::after,.inspect button::after{content:"";position:absolute;left:25px;border-left:7px solid #f7c35f;border-block:5px solid transparent}
+.active button::after,.inspect button::after{content:"";position:absolute;left:25px;border-left:7px solid #f7c35f;border-block:5px solid transparent}
 .codeText{font:inherit}
 .kw{color:#cca9ff}.str{color:#9cddbf}.fn{color:#82ceff}.digit{color:#ffbe85}.comment{color:#9bafbe}
-.pair{justify-content:space-between;font:14px var(--mono);padding:9px 10px}
-.pair b{color:#006854;font-weight:600}
-.pair.changed{background:#fff2d9;border-radius:5px}
+.pair{overflow-wrap:anywhere;justify-content:space-between;font:14px var(--mono);padding:9px 10px}
+.pair b{max-width:62%;color:#006854;font-weight:600}
 .stack{gap:5px;font-size:13px}
 .stack small{font-size:12px}
 .playback{border-top:1px solid var(--line);padding:15px 18px;gap:16px}
 .playback button{background:#f1f5f6;font-size:13px;padding:7px 10px}
-#position{font:13px var(--mono);min-width:65px}
+#position{color:var(--teal);font:13px var(--mono);min-width:65px}
 input{accent-color:var(--teal);width:100%;flex:1;min-width:40px;cursor:pointer}
-#iteration{font-size:13px;font-weight:600;color:var(--teal)}
-footer{display:flex;align-items:center;gap:9px;font-size:13px;color:#385362;padding:16px 3px 0}
-footer svg{color:var(--teal)}
+#hint:not(:empty){font-size:13px;color:#385362;padding:10px 3px 0}
 @media(max-width:1000px){
   main{padding:16px 12px}.layout{grid-template-columns:150px minmax(0,1fr) 202px}
-  aside{padding:0 5px}.row{padding-inline:6px}#files button{padding-left:12px}
-  .controls{padding:8px;gap:2px}.meta{display:none}.line button,.num{margin-right:0;width:62px;padding-right:9px}
+  aside{padding:0 5px}.row{padding-inline:6px}
+  .controls{padding:8px;gap:2px}.meta{display:none}.line button{margin-right:0;width:62px;padding-right:9px}
 }
 @media(max-width:810px){
   .layout{display:flex;flex-direction:column;height:auto}.editor{height:465px}
@@ -83,13 +79,19 @@ footer svg{color:var(--teal)}
   #inspect section{width:50%;padding:0 4px}h2{padding:8px}.pair{padding:5px 7px;font-size:13px}
   .stack{flex-wrap:wrap;white-space:normal;font-size:13px;padding:6px}.stack small{margin-left:0}
   header{gap:10px;margin-bottom:12px}.logo{display:none}h1{font-size:20px}
-  .controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
-  .controls button{font-size:12px;flex-direction:column;gap:4px;padding:6px 0}
+  .controls{flex-wrap:wrap;justify-content:space-around}
+  .controls button{font-size:12px;flex-direction:column;gap:4px;padding:6px}
+  #files{flex-wrap:wrap}#console form{gap:3px}
   #restart{margin:0}.rule{display:none}.playback{gap:7px;padding:10px 8px}
   .playback button{font-size:12px;padding:7px 5px}.playback svg{display:none}
-  #iteration{font-size:12px}p{font-size:12px}.status{padding:0 8px}.line{font-size:12px}
+  p{font-size:12px}.status{padding:0 8px}.line{font-size:12px}
 }
-#target{margin-left:auto;padding:8px;border:1px solid #ccc;border-radius:6px}#restart{margin:0;background:#e3f4ef;color:#007562}#stop{color:#ad3030}#log{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}.busy .shell{pointer-events:none;opacity:.72}.pair{overflow-wrap:anywhere}.pair b{max-width:60%}@media(max-width:810px){.controls{display:flex;flex-wrap:wrap;justify-content:space-around}#target{margin-left:0}.controls button{padding:6px}#files{flex-wrap:wrap}}
+#stop{color:#ad3030}
+#log{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}
+[hidden],body.live .offline,body.replay .online{display:none!important}
+body.replay #variables b{text-decoration:none}
+#seek{min-width:60px}
+#pause{color:var(--teal)}
 #console{border-top:1px solid var(--line);padding:10px 16px}
 #console form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #expr{min-width:125px;flex:1;font:14px var(--mono);border:1px solid #bacdd2;border-radius:6px;padding:9px;cursor:text}
@@ -99,11 +101,7 @@ footer svg{color:var(--teal)}
 #variables button{width:100%;white-space:normal;text-align:left}
 #variables b{text-decoration:underline dotted;text-underline-offset:4px}
 #elapsed{font:12px var(--mono);color:var(--muted)}
-.layout{height:clamp(410px,55vh,760px);min-height:410px}
-@media(max-width:810px){.layout{height:auto}#console form{gap:3px}}
 #files .row,#breaks .row,.stack{white-space:normal;overflow-wrap:anywhere;text-align:left}
-#files .row{padding-left:8px}
-.status{overflow:auto;white-space:nowrap}
 @media(min-width:1040px){.controls button[data-key]::after{content:attr(data-key);font:12px var(--mono);border:1px solid;border-radius:4px;opacity:.76;padding:1px 4px}}
 #keys{color:var(--teal);font-size:13px;padding:6px 9px;border:1px solid var(--line);background:white}
 #keyHelp{width:min(410px,94vw);padding:18px 24px;border:none;border-radius:12px;color:var(--ink)}
@@ -116,23 +114,25 @@ footer svg{color:var(--teal)}
 @media(max-width:620px){header{flex-wrap:wrap;gap:6px}}
 </style>
 </head>
-<body>
+<body class="live">
 <main>
 <header>
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h18M6 16h6M6 26h18"/><circle cx="21" cy="16" r="5" fill="#b3f6d3" stroke="none"/></svg></div>
-  <div><h1>Python 单步调试 · <span id="host">实时</span></h1><p>点击行号设置断点，点击变量修改值。求值会执行 Python，可能影响运行状态。</p></div>
+  <div><h1>Python 单步调试 · <span id="mode">实时</span></h1><p class="online">点击行号切换断点，点击变量修改值。求值会执行 Python 代码。</p><p class="offline">可回退、跳转和设置回放断点。变量为录制时的快照。</p></div>
   <div class="meta"><span id="versions"></span><br><span id="elapsed"></span></div>
   <button id="keys" type="button" aria-label="快捷键帮助">快捷键 ?</button>
   <dialog id="keyHelp" aria-labelledby="keyTitle">
     <h2 id="keyTitle">键盘快捷键</h2>
-    <div>继续（未运行时 F5 启动）<kbd>1 · F5</kbd></div>
+    <div>继续<kbd>1 · F5</kbd></div>
     <div>单步进入<kbd>2 · F11</kbd></div>
     <div>单步跳过<kbd>3 · F10</kbd></div>
     <div>单步跳出<kbd>4 · Shift+F11</kbd></div>
     <div>切换断点<kbd>5 · F9</kbd></div>
-    <div>停止任务<kbd>Shift+F5</kbd></div>
-    <div>聚焦表达式框<kbd>/</kbd></div>
-    <div>提交 / 退出输入<kbd>Enter / Esc</kbd></div>
+    <div class="offline">上一步 / 下一步<kbd>← / →</kbd></div>
+    <div class="offline">回到开头<kbd>Home</kbd></div>
+    <div class="online">停止任务<kbd>Shift+F5</kbd></div>
+    <div class="online">聚焦表达式框<kbd>/</kbd></div>
+    <div class="online">提交 / 退出输入<kbd>Enter / Esc</kbd></div>
     <p>点击源码选行，未选行时使用当前高亮行。浏览器占用功能键时可用数字键。</p>
     <form method="dialog"><button>关闭 · Esc</button></form>
   </dialog>
@@ -144,20 +144,25 @@ footer svg{color:var(--teal)}
     <button id="into" title="Step Into"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5"/><circle cx="12" cy="20" r="1.4" fill="currentColor"/></svg>单步进入</button>
     <button id="over" title="Step Over"><svg viewBox="0 0 24 24"><path d="M3 13a9 9 0 0 1 18 0m-6-4 6 4 1-7"/><circle cx="12" cy="18" r="1.6" fill="currentColor"/></svg>单步跳过</button>
     <button id="out" title="Step Out"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><circle cx="12" cy="20" r="1.4" fill="currentColor"/></svg>单步跳出</button>
-    <select id="target" aria-label="选择下次启动任务"><option value="train">训练示例</option><option value="serve">推理示例</option></select>
-    <button id="restart">启动</button><button id="stop">停止</button>
+    <button id="restart">启动</button>
+    <button id="pause" class="online">暂停</button><button id="stop" class="online">停止</button>
+    <button id="open" class="offline">打开 JSON</button><input type="file" id="load" accept=".json" hidden>
   </nav>
+  <div class="playback offline">
+    <button id="back">← 上一步</button><input id="seek" type="range" min="0" max="0" value="0" aria-label="录制进度">
+    <span id="position"></span>
+  </div>
   <div class="layout">
     <aside id="project">
       <h2>项目文件</h2>
-      <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg><span id="folder">demo</span></div>
+      <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg><span id="folder"></span></div>
       <div id="files"></div>
       <section class="group"><h2>断点</h2><div id="breaks"></div>
-        <div class="note">点击行号旁的圆点可切换断点。启动时会核对远端代码版本。</div>
+        <div class="note">点击断点定位源码。</div>
       </section>
     </aside>
     <section class="editor" aria-label="源码">
-      <div class="status"><span id="location"></span><button id="where" title="定位到当前执行行"></button></div>
+      <div class="status"><span id="location"></span><button id="where" aria-live="polite" title="定位到当前执行行"></button></div>
       <div id="code"><div class="lines"></div></div>
     </section>
     <aside id="inspect">
@@ -165,40 +170,43 @@ footer svg{color:var(--teal)}
       <section class="group"><h2>调用栈</h2><div id="frames"></div></section>
     </aside>
   </div>
-  <section id="console">
+  <section id="console" class="online">
     <form id="evaluate">
       <label for="expr" id="context">表达式</label>
-      <input id="expr" autocomplete="off" placeholder="例如 weight * x" maxlength="600" required>
+      <input id="expr" autocomplete="off" placeholder="输入 Python 表达式" maxlength="600" required>
       <button id="run">求值</button><button type="button" id="cancel" hidden>取消修改</button>
     </form>
     <output id="result"></output>
   </section>
   <div class="playback">
-    <strong>程序输出</strong><pre id="log"></pre><button id="shutdown">关闭服务</button>
+    <strong>程序输出</strong><pre id="log"></pre><button id="shutdown" class="online">关闭服务</button>
   </div>
 </div>
-<footer><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg><span id="hint" aria-live="polite"></span></footer>
+<div id="hint" aria-live="polite"></div>
 </main>
+<!-- CAPTURE -->
 <script>
 "use strict";
-
 const $ = id => document.getElementById(id);
 const key = f => f.file + ":" + f.line;
-let state, frame=0, file="train.py", busy=false;
-let editing=null;
+const offline = !!$("capture") || location.protocol === "file:";
+const folders = new Map(), opened = new Map();
+const labels = {paused:"已暂停", running:"运行中", finished:"已结束", stopped:"已停止"};
+let state={frames:[],bp:Object.create(null),status:"stopped"}, entries=[], frame=0, file="", busy=false;
+let trace=[], pos=0, timer, displayed, editing=null;
 function editor(name=null,value=""){
   editing=name;
   $("expr").value=value;
   $("run").textContent=name?"应用修改":"求值";
   $("context").textContent=name?"修改 "+name:"表达式 · "+(state.frames[frame]?.name||"未暂停");
-  $("cancel").style.display=name?"inline-flex":"none";
+  $("cancel").hidden=!name;
   $("result").textContent="";
   if(name){$("expr").focus();$("expr").select()}
 }
 $("cancel").onclick=()=>editor();
 $("evaluate").onsubmit=e=>{
   e.preventDefault();
-  if(!busy && state.frames[frame]) api(editing?"set":"eval",{name:editing,expression:$("expr").value,frame,pause:state.pause});
+  if(!busy && state.frames[frame]) api(editing?"set":"eval",{name:editing,expression:$("expr").value,frame});
 };
 function escapeHTML(s) {
   return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
@@ -225,36 +233,28 @@ function row(parent, label, action, selected=false, info="") {
   return b;
 }
 
-const folders=new Map(), opened=new Map();
 async function browse(path) {
-  if(busy)return;
-  busy=true;
-  try {
-    const res=await request({action:"browse",path});
-    if(!res.items)throw Error(res.error||"读取失败");
-    return res.items;
-  }catch(err){$("hint").textContent=String(err)}
-  finally{busy=false}
+  const res=await request({action:"browse",path});
+  if(!res.items)throw Error(res.error||"读取失败");
+  return res.items;
 }
 async function showFile(path,n){
-  if(!Object.hasOwn(state.sources,path)&&!opened.has(path)){
-    const lines=await browse(path);
-    if(!lines)return;
-    opened.set(path,lines);
-  }
-  file=path;render();
-  if(n)$("code").querySelectorAll(".line")[n-1]?.scrollIntoView({block:"nearest"});
-  else $("code").scrollTop=0;
+  try{
+    if(!opened.has(path))opened.set(path,await browse(path));
+    file=path;
+    render();
+    if(n)$("code").firstElementChild.children[n-1]?.scrollIntoView({block:"nearest"});
+    else $("code").scrollTop=0;
+  }catch(err){$("hint").textContent=String(err)}
 }
 function tree(prefix,items,level=0){
   for(const item of items){
-    const path=prefix+item, dir=item.endsWith("/");
+    const path=prefix+item, dir=!offline&&item.endsWith("/");
     const b=row("files",dir?(folders.has(path)?"▾ ":"▸ ")+item.slice(0,-1):item,async()=>{
       if(!dir)return showFile(path);
       if(!folders.delete(path)){
-        const children=await browse(path);
-        if(!children)return;
-        folders.set(path,children);
+        try{folders.set(path,await browse(path))}
+        catch(err){$("hint").textContent=String(err);return}
       }
       render();
     },file===path);
@@ -263,16 +263,45 @@ function tree(prefix,items,level=0){
     if(dir&&folders.has(path))tree(path,folders.get(path),level+1);
   }
 }
+// Keep the code DOM intact when stepping within the same file.
+function drawCode(selected,follow){
+  const content=$("code").firstElementChild;
+  if(displayed!==file){
+    displayed=file;
+    content.replaceChildren();
+    (opened.get(file)||[]).forEach((source,i)=>{
+      const line=document.createElement("div");
+      line.className="line";
+      const gutter=document.createElement("button");
+      gutter.disabled=!source.trim()||!file.endsWith(".py");
+      gutter.title="切换断点 "+file+":"+(i+1);
+      gutter.textContent=i+1;
+      gutter.onclick=()=>api("bp",{file,line:i+1});
+      const text=document.createElement("code");
+      text.className="codeText";
+      text.innerHTML=color(source);
+      text.onclick=()=>{if(!window.getSelection().toString())gutter.focus({preventScroll:true})};
+      line.append(gutter,text);
+      content.append(line);
+    });
+  }
+  for(const el of content.querySelectorAll("[aria-pressed=true]"))el.setAttribute("aria-pressed",false);
+  for(const no of state.bp[file]||[])content.children[no-1]?.firstChild.setAttribute("aria-pressed",true);
+  content.querySelector(".active,.inspect")?.classList.remove("active","inspect");
+  const line=selected?.file===file && content.children[selected.line-1];
+  if(line){
+    line.classList.add(frame?"inspect":"active");
+    if(follow)line.scrollIntoView({block:"nearest"});
+  }
+}
+
 function render(follow=false) {
-  const {sources,bp,frames,status,pid,output}=state;
+  const {bp,frames,status,pid,output}=state;
   const selected=frames[frame];
-  $("host").textContent=state.host;
-  $("versions").textContent=state.python?"Python "+state.python+" · debugpy "+state.debugpy:"";
   $("expr").disabled=$("run").disabled=!selected;
   for(const id of ["files","frames","variables","breaks"]) $(id).replaceChildren();
-  $("target").hidden=!!state.project;
-  $("folder").textContent=state.label||"demo";
-  tree("",state.project?state.entries:Object.keys(sources));
+  $("folder").textContent=state.label||"";
+  tree("",entries);
   for(const name of Object.keys(bp)) {
     for(const n of bp[name]||[]) {
       const b=row("breaks",name,()=>showFile(name,n),false,n);
@@ -281,83 +310,150 @@ function render(follow=false) {
   }
   frames.forEach((f,i)=>row("frames",f.name,()=>{frame=i;file=f.file;editor();render(true)},i===frame,key(f)).classList.add("stack"));
   for(const [name,v] of Object.entries(selected?.vars||{})) {
-    const div=document.createElement("button");
-    div.title="修改 "+name;
-    div.onclick=()=>editor(name,v);
+    const div=document.createElement(offline?"div":"button");
+    if(!offline){
+      div.title="修改 "+name;
+      div.onclick=()=>editor(name,v);
+    }
     div.className="pair";
     div.innerHTML="<span>"+escapeHTML(name)+"</span><b>"+escapeHTML(v)+"</b>";
     $("variables").append(div);
   }
   $("location").textContent=file;
-  $("where").textContent=status+(frames.length?" · "+key(frames[0]):"");
+  const title=offline?"回放":labels[status]+(state.exitCode!=null?" · 退出码 "+state.exitCode:"");
+  $("where").textContent=title+(frames.length?" · "+key(frames[0]):"");
   $("where").disabled=!frames.length;
-  const content=$("code").firstElementChild;
-  content.replaceChildren();
-  const lines=Object.hasOwn(sources,file)?sources[file]:opened.get(file)||[];
-  lines.forEach((source,i)=>{
-    const no=i+1;
-    const line=document.createElement("div");
-    line.className="line"+(selected?.file===file && selected.line===no ? frame?" inspect":" active" : "");
-    const gutter=document.createElement("button");
-    gutter.setAttribute("aria-pressed",(bp[file]||[]).includes(no));
-    gutter.disabled=!source.trim()||!file.endsWith(".py");
-    gutter.title="切换断点 "+file+":"+no;
-    gutter.textContent=no;
-    gutter.onclick=async()=>{
-      await api("bp",{file,line:no});
-      content.children[i]?.firstChild.focus({preventScroll:true});
-    };
-    const text=document.createElement("code");
-    text.className="codeText";
-    text.innerHTML=color(source);
-    text.onclick=()=>{if(!window.getSelection().toString()&&gutter.matches("button:enabled"))gutter.focus({preventScroll:true})};
-    line.append(gutter,text);
-    content.append(line);
-  });
-  if(follow) content.querySelector(".active,.inspect")?.scrollIntoView({block:"nearest"});
-  $("log").textContent=output||"等待程序输出";
+  drawCode(selected,follow);
+  $("log").textContent=output||"暂无输出";
   $("log").scrollTop=$("log").scrollHeight;
-  for(const id of ["into","over","out","continue","stop"]) $(id).disabled=!frames.length;
-  $("restart").textContent=frames.length?"重新启动":"启动";
-  $("hint").textContent=state.host+" · "+(state.label||"demo."+state.target)+(pid?" · PID "+pid:"")+" · "+status+
-    (frames.length?"　单步进入可跟踪函数，继续将运行到下一处断点或结束。":"　点击启动可再次调试。");
+  for(const id of ["into","over","out","continue"]) $(id).disabled=offline?!selected||pos>=trace.length-1:status!=="paused";
+  $("restart").textContent=offline?"回到开头":["paused","running"].includes(status)?"重新启动":"启动";
+  $("stop").disabled=!["paused","running"].includes(status);
+  $("pause").hidden=status!=="running";
+  $("versions").textContent=(state.label||"")+(pid?" · PID "+pid:"");
+  if(offline){
+    $("seek").value=pos;
+    $("position").textContent=trace.length?(pos+1)+" / "+trace.length:"";
+    $("back").disabled=pos===0;
+    $("restart").disabled=!trace.length;
+    $("hint").textContent=trace.length?"程序输出为本次录制的最终输出。":"请选择录制生成的 JSON 文件。";
+  }else{
+    $("hint").textContent=status==="paused"&&!selected?"当前帧在项目目录外，可继续运行或单步跳出。":"";
+  }
 }
+
 async function request(data){
-  const res=await fetch("/api",{method:"POST",headers:{"X-Session":"__TOKEN__","Content-Type":"application/json"},body:JSON.stringify(data)});
-  if(!res.ok)throw Error(res.status);
+  const res=await fetch("api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+  if(!res.ok)throw Error("HTTP "+res.status);
   return res.json();
 }
 async function api(action,extra={}) {
   if(busy)return;
+  if(offline)return replay(action,extra);
   busy=true;
+  clearTimeout(timer);
   const started=performance.now();
-  document.body.classList.add("busy");
-  $("hint").textContent= action==="start"?"正在校验源码并启动 debugpy…":"正在等待调试器…";
   try {
-    state=await request({action,...extra});
-    if(action==="start"){folders.clear();opened.clear()}
-    if(action==="state") $("target").value=state.target;
-    const follow=!["bp","eval","set"].includes(action);
-    if(follow || !state.frames[frame]) {frame=0;file=state.frames[0]?.file||(state.project?file:state.target+".py");editor()}
-    if(action==="set" && !state.error)editor();
+    const prev=state;
+    state=await request({action,revision:prev.revision,...extra});
+    if(action==="shutdown"){
+      editor();render();
+      $("hint").textContent="服务已关闭，可以关闭此页。";
+      document.querySelectorAll(".shell button").forEach(b=>b.disabled=true);
+      return;
+    }
+    if(action==="start"||!entries.length){
+      folders.clear();opened.clear();displayed=null;
+      entries=await browse("");
+    }
+    const follow=state.frames.length && (prev.revision!==state.revision||!prev.frames.length)
+                 && !["eval","set"].includes(action);
+    if(follow||!state.frames.length){
+      frame=0;
+      file=state.frames[0]?.file||file;
+      editor();
+    }
+    if(file&&!opened.has(file)){
+      try{opened.set(file,await browse(file))}
+      catch(e){state.error=String(e);file=""}
+    }
+    if(action==="set"&&!state.error)editor();
     $("result").className=state.error?"bad":"";
     $("result").textContent=state.error||state.result||"";
-    render(follow);
-    $("elapsed").textContent=Math.round(performance.now()-started)+" ms";
-    if(action==="shutdown") $("hint").textContent="服务已关闭";
-  }catch(e){$("hint").textContent="本地服务不可用，请检查服务并刷新页面。"+e}
-  finally{busy=false;document.body.classList.remove("busy")}
+    if(action==="state"&&prev.status==="running"&&state.status==="running"&&!state.error){
+      $("log").textContent=state.output||"暂无输出";
+      $("log").scrollTop=$("log").scrollHeight;
+    }else{
+      render(follow);
+      $("elapsed").textContent=Math.round(performance.now()-started)+" ms";
+    }
+  }catch(e){$("hint").textContent=String(e)}
+  finally{
+    busy=false;
+    if(state.status==="running"&&!state.error)timer=setTimeout(()=>api("state"),300);
+  }
 }
+
+function go(i){
+  if(!trace.length)return;
+  pos=Math.max(0,Math.min(i,trace.length-1));
+  state.frames=trace[pos];
+  frame=0;file=state.frames[0].file;
+  render(true);
+}
+function replay(action,{file,line}){
+  if(action==="start")return go(0);
+  if(action==="bp"){
+    const points=new Set(state.bp[file]||[]);
+    if(!points.delete(line))points.add(line);
+    state.bp[file]=[...points].sort((a,b)=>a-b);
+    return render();
+  }
+  for(let i=pos+1;i<trace.length;i++){
+    const stack=trace[i], top=stack[0], depth=stack.length;
+    const returning=depth<trace[i-1].length;
+    if(action==="stepIn"||(!returning&&state.bp[top.file]?.includes(top.line))||
+       (action==="next"&&!returning&&depth<=state.frames.length)||
+       (action==="stepOut"&&depth<state.frames.length))return go(i);
+  }
+  go(trace.length-1);
+}
+function loadRecording(d){
+  const strings=a=>Array.isArray(a)&&a.every(x=>typeof x==="string");
+  if(d.version!==1||!Array.isArray(d.trace)||!d.trace.length||d.trace.length>2000||
+     !Object.values(d.sources).every(strings)||
+     !d.trace.every(stack=>Array.isArray(stack)&&stack.length&&stack.every(f=>
+       typeof f.name==="string"&&typeof f.file==="string"&&Object.hasOwn(d.sources,f.file)
+       &&Number.isInteger(f.line)&&f.line>0&&f.line<=d.sources[f.file].length
+       &&f.vars&&strings(Object.values(f.vars)))))throw Error("录制格式错误");
+  trace=d.trace;
+  state={bp:Object.create(null),label:d.label,output:d.output};
+  entries=Object.keys(d.sources);
+  opened.clear();displayed=null;
+  for(const name of entries)opened.set(name,d.sources[name]);
+  $("seek").max=trace.length-1;
+  go(0);
+}
+$("open").onclick=()=>$("load").click();
+$("load").onchange=async e=>{
+  const entry=e.target.files[0];
+  if(!entry)return;
+  e.target.value="";
+  try{loadRecording(JSON.parse(await entry.text()))}
+  catch(err){$("hint").textContent="无法读取，请打开调试器生成的 JSON 文件。"}
+};
+$("back").onclick=()=>go(pos-1);
+$("seek").oninput=e=>go(+e.target.value);
 $("where").onclick=()=>{frame=0;file=state.frames[0].file;editor();render(true)};
-for(const [id,action] of Object.entries({into:"stepIn",over:"next",out:"stepOut",continue:"continue",stop:"stop"})) $(id).onclick=()=>api(action);
-$("restart").onclick=()=>api("start",{target:$("target").value});
+for(const [id,action] of Object.entries({into:"stepIn",over:"next",out:"stepOut",continue:"continue",stop:"stop",pause:"pause"})) $(id).onclick=()=>api(action);
+$("restart").onclick=()=>api("start");
 $("shutdown").onclick=()=>{if(confirm("停止当前任务并关闭本机网页服务？"))api("shutdown")};
 // Route shortcuts through the same buttons as pointer actions.
 const shortcuts = new Map([
   ["1","continue"],["F5","continue"],["2","into"],["F11","into"],
   ["3","over"],["F10","over"],["4","out"],["Shift+F11","out"],
   ["5","breakpoint"],["F9","breakpoint"],["?","keys"],
-  ["/","expr"],["Shift+F5","stop"]
+  ...(offline?[["ArrowLeft","back"],["ArrowRight","into"],["Home","restart"]]:[["/","expr"],["Shift+F5","stop"]])
 ]);
 for(const id of new Set(shortcuts.values())){
   const button=$(id);
@@ -384,11 +480,16 @@ document.addEventListener("keydown",e=>{
   e.preventDefault();
   if(e.repeat||busy||!state)return;
   if(id==="expr")return $("expr").focus();
-  if(key==="F5"&&!state.frames.length)return $("restart").click();
+  if(key==="F5"&&!offline&&["finished","stopped"].includes(state.status))return $("restart").click();
   const button=id==="breakpoint"
     ? document.querySelector("#code button:focus")||document.querySelector("#code .active button,#code .inspect button")
     : $(id);
   button?.click();
 });
-api("state");
+if(offline){
+  document.body.className="replay";
+  $("mode").textContent="离线回放";
+  if($("capture"))loadRecording(JSON.parse($("capture").textContent));
+  else render();
+}else api("state");
 </script></body></html>

@@ -6,3 +6,8 @@ __pycache__/
 .playwright-cli/
 *.steps.json
 *.steps.html
+.local/
+dist/
+/python-web-debug.pyz
+/PLAN.md
+/.vscode/

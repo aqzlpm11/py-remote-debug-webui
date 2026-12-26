@@ -1,0 +1,275 @@
+"""A single local Python launch, shared by interactive debugging and recording."""
+import ast
+import json
+import subprocess
+import sys
+import threading
+import time
+import tokenize
+from pathlib import Path
+from queue import Empty, Queue
+
+
+def resolve(name):
+    root = Path.cwd().resolve()
+    path = (root / name).resolve(strict=True)
+    if not path.is_relative_to(root):
+        raise ValueError("路径超出项目目录")
+    return path
+
+
+def browse(name):
+    path = resolve(name)
+    if path.is_dir():
+        entries = (p.name + ("/" if p.is_dir() else "")
+                   for p in path.iterdir() if not p.is_symlink())
+        return sorted(entries, key=lambda s: (not s.endswith("/"), s.lower()))
+    if not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError("仅支持不超过 2 MB 的文本文件")
+    with (tokenize.open(path) if path.suffix == ".py" else path.open(encoding="utf-8-sig")) as f:
+        text = f.read()
+    if "\0" in text:
+        raise ValueError("无法显示二进制文件")
+    return text.splitlines()
+
+
+def read_messages(stream, inbox, state):
+    """Bound output even when no browser is polling the session."""
+    try:
+        while True:
+            header = stream.readline()
+            if not header.startswith(b"Content-Length:"):
+                raise EOFError("debugpy 已断开")
+            size = int(header.split(b":", 1)[1])
+            while stream.readline() not in (b"\r\n", b"\n", b""):
+                pass
+            message = json.loads(stream.read(size))
+            if message.get("event") == "output":
+                body = message["body"]
+                if body.get("category") in ("stdout", "stderr"):
+                    state["output"] = (state["output"] + body["output"])[-65536:]
+            else:
+                inbox.put(message)
+    except (OSError, EOFError, ValueError) as exc:
+        inbox.put(exc)
+
+
+class Session:
+    def __init__(self, launch, breakpoints):
+        self.launch = launch
+        self.proc = None
+        self.seq = 0
+        self.state = dict(status="stopped", frames=[], bp=breakpoints, pid=None,
+                          output="", revision=0, label=Path.cwd().name)
+
+    def send(self, command, **args):
+        self.seq += 1
+        data = json.dumps(dict(seq=self.seq, type="request", command=command,
+                               arguments=args)).encode()
+        self.proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(data) + data)
+        self.proc.stdin.flush()
+        return self.seq
+
+    def receive(self, timeout):
+        msg = self.inbox.get(timeout=timeout)
+        if isinstance(msg, Exception):
+            raise msg
+        body = msg.get("body") or {}
+        if msg["type"] == "response":
+            self.pending[msg["request_seq"]] = msg
+            return
+        event = msg.get("event")
+        if event == "process":
+            self.state["pid"] = body.get("systemProcessId")
+        elif event == "initialized":
+            self.pending[event] = msg
+        elif event == "stopped":
+            self.halt = body
+        elif event == "exited":
+            self.state["exitCode"] = body.get("exitCode")
+        elif event == "terminated":
+            self.halt = {}
+
+    def wait(self, key, timeout=30):
+        deadline = time.monotonic() + timeout
+        while key not in self.pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("等待 debugpy 响应超时")
+            try:
+                self.receive(remaining)
+            except Empty:
+                raise TimeoutError("等待 debugpy 响应超时") from None
+        msg = self.pending.pop(key)
+        if msg.get("success") is False:
+            raise ValueError(msg.get("message", "调试请求失败"))
+        return msg.get("body") or {}
+
+    def call(self, command, **args):
+        return self.wait(self.send(command, **args))
+
+    def set_points(self, name, lines):
+        path = resolve(name)
+        if not path.is_file() or path.suffix != ".py":
+            raise ValueError(f"无效的 Python 源文件 {name}")
+        if self.proc:
+            reply = self.call("setBreakpoints", source=dict(path=str(path), name=path.name),
+                              breakpoints=[dict(line=n) for n in sorted(lines)])
+            lines = {b["line"] for b in reply["breakpoints"] if b.get("verified")}
+        self.state["bp"][name] = sorted(lines)
+
+    def start(self):
+        self.close()
+        self.state.update(status="running", output="", exitCode=None)
+        self.pending, self.inbox, self.halt = {}, Queue(), None
+        self.proc = subprocess.Popen([sys.executable, "-B", "-m", "debugpy.adapter"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        threading.Thread(target=read_messages, args=(self.proc.stdout, self.inbox, self.state),
+                         daemon=True).start()
+        self.call("initialize", adapterID="debugpy", clientID="python-web",
+                  linesStartAt1=True, columnsStartAt1=True, pathFormat="path",
+                  supportsRunInTerminalRequest=False)
+        points = self.state["bp"]
+        # The launch response arrives only after configurationDone.
+        launch = self.send("launch", name="Python", type="debugpy", request="launch",
+                           cwd=str(Path.cwd()), python=[sys.executable],
+                           console="internalConsole", justMyCode=True, subProcess=False,
+                           stopOnEntry=not any(points.values()), **self.launch)
+        self.wait("initialized")
+        for name, lines in points.items():
+            self.set_points(name, lines)
+            if lines and not points[name]:
+                raise ValueError(f"无法在 {name} 设置断点，请选择可执行行")
+        self.call("setExceptionBreakpoints", filters=[])
+        self.call("configurationDone")
+        self.wait(launch)
+
+    def poll(self, timeout=0):
+        """Wait briefly in HTTP mode. A long continue must not block Stop."""
+        if self.state["status"] != "running":
+            return
+        deadline = time.monotonic() + timeout
+        while self.halt is None:
+            try:
+                self.receive(max(0, deadline - time.monotonic()))
+            except Empty:
+                return
+            if self.halt is None and time.monotonic() >= deadline:
+                return
+        if not self.halt:
+            self.close()
+            self.state["status"] = "finished"
+            return
+        self.thread = self.halt["threadId"]
+        self.state.update(status="paused", reason=self.halt["reason"])
+        self.refresh()
+
+    def refresh(self):
+        self.refs = []
+        frames = []
+        stack = self.call("stackTrace", threadId=self.thread)["stackFrames"]
+        for frame in stack:
+            path = Path((frame.get("source") or {}).get("path") or "")
+            if not path.is_absolute() or not path.is_file():
+                continue
+            try:
+                name = path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+            except ValueError:
+                continue
+            ref = {"id": frame["id"]}
+            values = {}
+            for scope in self.call("scopes", frameId=frame["id"])["scopes"]:
+                if scope["name"] != "Locals":
+                    continue
+                ref["locals"] = scope["variablesReference"]
+                items = self.call("variables", variablesReference=ref["locals"])["variables"]
+                for item in items:
+                    if item.get("type") in ("int", "float", "bool", "str", "bytes", "NoneType"):
+                        values[item["name"]] = item["value"][:160]
+            self.refs.append(ref)
+            frames.append(dict(file=name, line=frame["line"], name=frame["name"], vars=values))
+        self.state["frames"] = frames
+        self.state["revision"] += 1
+
+    def inspect(self, action, data):
+        index = data["frame"]
+        ref = self.refs[index]
+        text = data["expression"].strip()
+        if not 0 < len(text) <= 600:
+            raise ValueError("请输入 1 至 600 个字符")
+        if action == "eval":
+            ast.parse(text, mode="eval")
+            result = self.call("evaluate", expression=text, frameId=ref["id"],
+                               context="watch")["result"][:2000]
+        else:
+            name = data["name"]
+            if name not in self.state["frames"][index]["vars"]:
+                raise ValueError("只能修改当前栈帧中列出的变量")
+            value = ast.literal_eval(text)
+            if type(value) not in (int, float, bool, str, bytes, type(None)):
+                raise ValueError("请输入数字、布尔值、带引号的字符串、字节串或 None")
+            reply = self.call("setVariable", variablesReference=ref["locals"],
+                              name=name, value=repr(value))
+            result = name + " = " + reply["value"]
+        self.refresh()
+        return result
+
+    def act(self, data):
+        action = data["action"]
+        if action == "state":
+            self.poll(0.01)
+        elif action == "start":
+            self.start()
+            self.poll(0.15)
+        elif action in ("stop", "shutdown"):
+            self.close()
+        elif action == "bp":
+            name, line = data["file"], data["line"]
+            if type(line) is not int or not 1 <= line <= len(browse(name)):
+                raise ValueError("无效断点")
+            points = set(self.state["bp"].get(name, []))
+            self.set_points(name, points ^ {line})
+        elif action == "pause" and self.state["status"] == "running":
+            self.poll()
+            if self.state["status"] == "running":
+                threads = self.call("threads")["threads"]
+                if threads:
+                    self.call("pause", threadId=threads[0]["id"])
+                    self.poll(0.15)
+        elif self.state["status"] != "paused" or data.get("revision") != self.state["revision"]:
+            raise ValueError("暂停位置已改变，请刷新页面")
+        elif action in ("eval", "set"):
+            return self.inspect(action, data)
+        elif action in ("stepIn", "stepOut", "next", "continue"):
+            self.resume(action)
+            self.poll(0.1)
+        else:
+            raise ValueError("无效操作")
+
+    def resume(self, command):
+        self.halt = None
+        self.call(command, threadId=self.thread)
+        self.state.update(status="running", frames=[])
+
+    def close(self):
+        self.state.update(status="stopped", frames=[], pid=None)
+        proc = self.proc
+        if not proc:
+            return
+        try:
+            if proc.poll() is None:
+                self.wait(self.send("disconnect", terminateDebuggee=True), timeout=4)
+                proc.stdin.close()
+                proc.wait(timeout=4)
+        except (OSError, EOFError, ValueError, subprocess.TimeoutExpired):
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        finally:
+            proc.stdout.close()
+            if not proc.stdin.closed:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            self.proc = None
