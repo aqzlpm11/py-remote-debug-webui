@@ -7,103 +7,126 @@
 <title>Python 单步调试</title>
 <style>
 *{box-sizing:border-box}
+*:not(#code){scrollbar-width:none}
+*:not(#code)::-webkit-scrollbar{display:none}
 :root{--ink:#142b38;--muted:#57717c;--line:#dbe3e6;--teal:#007562;--tint:#e3f4ef;--red:#e94b55;--mono:Consolas,"SFMono-Regular",monospace}
-body{margin:0;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;background:#f1f5f6;color:var(--ink)}
-main{margin:0 auto;max-width:1460px;padding:clamp(16px,3vh,40px) 3vw}
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:transparent;border:0;font:inherit;color:inherit;cursor:pointer;border-radius:6px;padding:8px 12px;white-space:nowrap}
+body{margin:0;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;background:#f1f5f6;color:var(--ink)}
+main{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:0 10px 8px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:transparent;border:0;font:inherit;color:inherit;cursor:pointer;border-radius:6px;padding:5px 9px;white-space:nowrap}
 button:hover:enabled{background:#e7f0f2}
 button:disabled{opacity:.44;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid #119fd3;outline-offset:-2px}
 svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 header,.row,.controls,.status,.playback,.pair{display:flex;align-items:center;gap:10px}
-header{margin:0 0 19px;gap:16px}
-.logo{width:46px;height:46px;background:#006c5b;color:#fff;display:grid;place-items:center;border-radius:12px}
-.logo svg{width:31px;height:31px}
-h1{font-size:23px;letter-spacing:.015em;margin:0}
+header{padding:6px 3px;gap:10px}
+.logo{width:26px;height:26px;background:#006c5b;color:white;display:grid;place-items:center;border-radius:6px}
+h1{font-size:15px;letter-spacing:.015em;margin:0}
 p{margin:3px 0 0;color:var(--muted);font-size:13px}
-.meta{margin-left:auto;text-align:right;font:13px/1.8 var(--mono);color:var(--muted)}
-.shell{border:1px solid #ccdadf;border-radius:13px;box-shadow:0 8px 28px #233a4810;overflow:hidden;background:#fff}
-.controls{padding:11px 16px;border-bottom:1px solid var(--line);gap:6px}
+.meta{margin-left:auto;display:flex;gap:18px;min-width:0;font:12px var(--mono);color:var(--muted)}
+.shell{border:1px solid #ccdadf;border-radius:7px;flex:1;min-height:270px;display:flex;flex-direction:column;background:white}
+.controls{padding:5px 9px;border-bottom:1px solid var(--line);gap:6px}
 #continue{background:var(--teal);color:white;padding-inline:20px}
 #continue:hover{background:#035347}
 .controls svg{width:19px;height:19px}
 .controls .rule{height:21px;width:1px;background:var(--line);margin:0 5px}
 #restart{margin-left:auto;background:var(--tint);color:var(--teal)}
-.layout{display:grid;grid-template-columns:clamp(174px,16%,240px) minmax(0,1fr) clamp(224px,21%,298px);min-height:410px;height:clamp(410px,55vh,760px)}
-aside{overflow:auto;padding:0 10px}
-h2{font-size:13px;margin:0;padding:17px 9px 11px;font-weight:650;letter-spacing:.04em}
-.group{border-top:1px solid var(--line);margin-top:17px}
-.row{font:14px/1.5 var(--mono);padding:8px 10px;width:100%;justify-content:flex-start;gap:9px}
+.layout{display:grid;grid-template-columns:clamp(150px,15vw,264px) minmax(0,1fr) clamp(240px,23vw,420px);flex:1;min-height:130px}
+aside{overflow:auto;overscroll-behavior:contain;padding:0 6px 6px;min-width:0}
+h2,summary{font-size:13px;padding:7px 6px;font-weight:650;margin:0}
+summary{cursor:pointer;user-select:none}
+summary:hover{color:var(--teal)}
+.group{border-top:1px solid var(--line);margin-top:6px}
+.row{font:13px/1.4 var(--mono);padding:4px 6px;width:100%;justify-content:flex-start;gap:9px}
 .row.selected{background:var(--tint);color:var(--teal);font-weight:bold}
-.folder{font-weight:bold;gap:8px}
+.folder{gap:6px;overflow-wrap:anywhere;color:var(--muted)}
 
 .row small{font:12px var(--mono);margin-left:auto;color:var(--muted)}
 .point{height:10px;width:10px;border-radius:50%;background:var(--red);display:inline-block;flex-shrink:0}
-.note{color:var(--muted);font-size:12px;line-height:1.8;margin:12px 9px}
-.status{overflow:auto;white-space:nowrap;background:#223341;height:44px;color:#bbcad6;padding:0 18px;font:13px var(--mono)}
-#location{font-weight:600;color:white}
-#where{margin-left:auto;color:#f8d082;padding:4px 6px;font:12px "Microsoft YaHei",sans-serif}
-#where:hover:enabled{background:#34485b}
+#breaks:empty:before{content:"点击源码行号设置断点";color:var(--muted);font-size:12px;margin-left:6px}
+.status{white-space:nowrap;background:#223341;min-height:34px;color:#bbcad6;padding:3px 10px;font:13px var(--mono);flex-wrap:wrap;gap:4px 8px}
+#location,#where,#versions{overflow:hidden;text-overflow:ellipsis;min-width:0}
+#location{font-weight:600;color:white;flex:1 1 85px}
+#where{display:block;max-width:50%;color:#f8d082;padding:4px 6px;font:12px "Microsoft YaHei",sans-serif}
+.status button:hover:enabled{background:#34485b}
+#typeTools{display:flex;align-items:center;gap:2px;margin-left:auto}
+#typeTools button{padding:5px 6px;font-size:13px}
+#typeTools #fontSize{font-size:12px;min-width:42px;padding-inline:2px}
+#typeTools #wrap{font:12px "Microsoft YaHei",sans-serif}
+#wrap[aria-pressed=true]{color:#b3f6d3;background:#295659}
 .editor{min-width:0;min-height:0;display:flex;flex-direction:column;background:#172531;color:#dee8ef}
-#code{overflow:auto;padding:10px 0;flex:1;scrollbar-color:#526576 #172531}
+#code{overflow:auto;overflow-anchor:none;padding:5px 0;flex:1;scrollbar-color:#526576 #172531;font:var(--code-size,clamp(13px,1.08vw,16px))/1.5 var(--mono)}
 .lines{width:max-content;min-width:100%}
-.line{display:flex;align-items:center;white-space:pre;min-height:clamp(21px,2.85vh,29px);font:clamp(13px,1.08vw,16px)/1.5 var(--mono);padding-right:17px}
+.line{display:flex;align-items:flex-start;white-space:pre;min-height:1.5em;padding-right:14px}
+#code.wrap .lines{width:100%}
+#code.wrap .codeText{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .line.active{background:#423e30;box-shadow:inset 3px 0 #f1c567}
 .line.inspect{background:#2a455a;box-shadow:inset 3px 0 #7ec5ff}
-.line button{font:13px var(--mono);color:#92a7b9;display:flex;gap:0;align-items:center;width:75px;justify-content:flex-end;padding:0 15px 0 0;height:21px;margin-right:8px;position:relative}
+.line button{font:inherit;color:#92a7b9;flex:none;gap:0;width:max(70px,5em);justify-content:flex-end;padding:0 10px 0 0;height:1.5em;margin-right:8px;position:relative}
 .line button:hover:enabled{background:#344756}
 .line button::before{content:"";width:9px;height:9px;border-radius:50%;left:10px;position:absolute;background:#607985}
 .line button:hover::before,.line button[aria-pressed=true]::before{background:#ff6c72;box-shadow:0 0 0 2px #ff6c722b}
 .active button::after,.inspect button::after{content:"";position:absolute;left:25px;border-left:7px solid #f7c35f;border-block:5px solid transparent}
 .codeText{font:inherit}
 .kw{color:#cca9ff}.str{color:#9cddbf}.fn{color:#82ceff}.digit{color:#ffbe85}.comment{color:#9bafbe}
-.pair{overflow-wrap:anywhere;justify-content:space-between;font:14px var(--mono);padding:9px 10px}
+.pair{overflow-wrap:anywhere;justify-content:space-between;font:13px/1.4 var(--mono);padding:4px 6px}
 .pair b{max-width:62%;color:#006854;font-weight:600}
-.stack{gap:5px;font-size:13px}
+.stack{gap:4px;flex-wrap:wrap}
 .stack small{font-size:12px}
-.playback{border-top:1px solid var(--line);padding:15px 18px;gap:16px}
-.playback button{background:#f1f5f6;font-size:13px;padding:7px 10px}
+.playback{border-top:1px solid var(--line);padding:5px 10px;gap:10px}
+.playback button{background:#f1f5f6;font-size:13px;padding:4px 7px}
 #position{color:var(--teal);font:13px var(--mono);min-width:65px}
 input{accent-color:var(--teal);width:100%;flex:1;min-width:40px;cursor:pointer}
-#hint:not(:empty){font-size:13px;color:#385362;padding:10px 3px 0}
+#hint:not(:empty){font-size:13px;color:#385362;padding:4px 3px 0}
 @media(max-width:1000px){
-  main{padding:16px 12px}.layout{grid-template-columns:150px minmax(0,1fr) 202px}
+  main{padding:0 5px 4px}.layout{grid-template-columns:150px minmax(0,1fr) 202px}
   aside{padding:0 5px}.row{padding-inline:6px}
-  .controls{padding:8px;gap:2px}.meta{display:none}.line button{margin-right:0;width:62px;padding-right:9px}
+  .controls{padding:4px;gap:2px}.line button{margin-right:0;width:max(62px,4.5em);padding-right:9px}
 }
 @media(max-width:810px){
-  .layout{display:flex;flex-direction:column;height:auto}.editor{height:465px}
-  aside{display:flex;overflow:auto;padding:5px 8px}.group{margin:0;border:0}
-  #project h2,.folder,#project .note,#project .group{display:none}#files{display:flex}
-  #files button{font-size:13px;width:auto;padding:6px 9px}
-  #inspect section{width:50%;padding:0 4px}h2{padding:8px}.pair{padding:5px 7px;font-size:13px}
-  .stack{flex-wrap:wrap;white-space:normal;font-size:13px;padding:6px}.stack small{margin-left:0}
-  header{gap:10px;margin-bottom:12px}.logo{display:none}h1{font-size:20px}
+  main{height:auto}.layout{display:flex;flex-direction:column}.editor{height:55vh;min-height:220px}
+  aside{display:flex;max-height:26vh;padding:3px}.group{margin:0;border:0}
+  #project>.folder,#project>.group{display:none}#files{display:flex}#project>details{width:100%}
+  #files button{width:auto}#inspect>details{width:50%;padding:0 4px}
+  header{gap:6px}.logo,.meta{display:none}#keys{margin-left:auto}
   .controls{flex-wrap:wrap;justify-content:space-around}
   .controls button{font-size:12px;flex-direction:column;gap:4px;padding:6px}
   #files{flex-wrap:wrap}#console form{gap:3px}
   #restart{margin:0}.rule{display:none}.playback{gap:7px;padding:10px 8px}
   .playback button{font-size:12px;padding:7px 5px}.playback svg{display:none}
-  p{font-size:12px}.status{padding:0 8px}.line{font-size:12px}
+  p{font-size:12px}.status{padding:5px 8px}#code{font-size:var(--code-size,12px)}
 }
 #stop{color:#ad3030}
-#log{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}
+#log{flex:1;min-width:0;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:3em;overflow:auto;font:12px/1.45 var(--mono)}
 [hidden],body.live .offline,body.replay .online{display:none!important}
 body.replay #variables b{text-decoration:none}
 #seek{min-width:60px}
 #pause{color:var(--teal)}
-#console{border-top:1px solid var(--line);padding:10px 16px}
+#console{border-top:1px solid var(--line);padding:6px 10px}
 #console form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#expr{min-width:125px;flex:1;font:14px var(--mono);border:1px solid #bacdd2;border-radius:6px;padding:9px;cursor:text}
+#expr{min-width:125px;flex:1;font:14px var(--mono);border:1px solid #bacdd2;border-radius:6px;padding:5px 8px;cursor:text}
 #run{background:var(--teal);color:white}
-#result{display:block;font:14px/1.6 var(--mono);color:var(--teal);white-space:pre-wrap;overflow-wrap:anywhere}
+#result{display:block;max-height:12vh;overflow:auto;font:14px/1.6 var(--mono);color:var(--teal);white-space:pre-wrap;overflow-wrap:anywhere}
 #result.bad{color:#a32c32}
-#variables button{width:100%;white-space:normal;text-align:left}
+#variables .pair{width:100%;white-space:normal;text-align:left}
 #variables b{text-decoration:underline dotted;text-underline-offset:4px}
+.object{overflow-wrap:anywhere;font:13px/1.45 var(--mono)}
+.object summary,.object .leaf{padding:4px 6px;font:inherit}
+.object summary:hover{background:var(--tint)}
+.object small{color:var(--muted);font:12px/1.45 var(--mono)}
+.object[open]>summary{color:var(--teal);background:#edf7f6}
+.children{border-left:1px solid var(--line);padding-left:5px;margin:3px 0 5px 5px}
+.children form{display:flex;align-items:center;gap:4px;font:12px sans-serif;padding:3px}
+.children input{border:1px solid var(--line);border-radius:4px;padding:3px;cursor:text;font:12px var(--mono)}
+.children button{color:var(--teal);background:var(--tint);padding:3px 6px}
+.children table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+.children td,.children th{padding:4px 2px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.children th{font-weight:400;color:var(--muted);background:#f1f5f6}
+.children td{border:1px solid var(--line)}
+#exception{background:#fff1ec;color:#982918;border-bottom:1px solid #edbeb3;padding:6px 10px;overflow-wrap:anywhere;max-height:12vh;overflow:auto}
 #elapsed{font:12px var(--mono);color:var(--muted)}
 #files .row,#breaks .row,.stack{white-space:normal;overflow-wrap:anywhere;text-align:left}
 @media(min-width:1040px){.controls button[data-key]::after{content:attr(data-key);font:12px var(--mono);border:1px solid;border-radius:4px;opacity:.76;padding:1px 4px}}
-#keys{color:var(--teal);font-size:13px;padding:6px 9px;border:1px solid var(--line);background:white}
+#keys{color:var(--teal);font-size:13px;padding:4px 7px;border:1px solid var(--line);background:white}
 #keyHelp{width:min(410px,94vw);padding:18px 24px;border:none;border-radius:12px;color:var(--ink)}
 #keyHelp::backdrop{background:#10212c80}
 #keyHelp h2{padding:0 0 10px;font-size:18px}
@@ -118,8 +141,8 @@ body.replay #variables b{text-decoration:none}
 <main>
 <header>
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h18M6 16h6M6 26h18"/><circle cx="21" cy="16" r="5" fill="#b3f6d3" stroke="none"/></svg></div>
-  <div><h1>Python 单步调试 · <span id="mode">实时</span></h1><p class="online">点击行号切换断点，点击变量修改值。求值会执行 Python 代码。</p><p class="offline">可回退、跳转和设置回放断点。变量为录制时的快照。</p></div>
-  <div class="meta"><span id="versions"></span><br><span id="elapsed"></span></div>
+  <h1>Python 单步调试 · <span id="mode">实时</span></h1>
+  <div class="meta"><span id="versions"></span><span id="elapsed"></span></div>
   <button id="keys" type="button" aria-label="快捷键帮助">快捷键 ?</button>
   <dialog id="keyHelp" aria-labelledby="keyTitle">
     <h2 id="keyTitle">键盘快捷键</h2>
@@ -148,38 +171,44 @@ body.replay #variables b{text-decoration:none}
     <button id="pause" class="online">暂停</button><button id="stop" class="online">停止</button>
     <button id="open" class="offline">打开 JSON</button><input type="file" id="load" accept=".json" hidden>
   </nav>
+  <div id="exception" role="alert" tabindex="0" hidden></div>
   <div class="playback offline">
     <button id="back">← 上一步</button><input id="seek" type="range" min="0" max="0" value="0" aria-label="录制进度">
     <span id="position"></span>
   </div>
   <div class="layout">
-    <aside id="project">
-      <h2>项目文件</h2>
+    <aside id="project" tabindex="0" aria-label="项目文件和断点">
       <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg><span id="folder"></span></div>
-      <div id="files"></div>
-      <section class="group"><h2>断点</h2><div id="breaks"></div>
-        <div class="note">点击断点定位源码。</div>
-      </section>
+      <details open><summary>项目文件</summary><div id="files"></div></details>
+      <details open class="group"><summary>断点</summary><div id="breaks"></div></details>
     </aside>
     <section class="editor" aria-label="源码">
-      <div class="status"><span id="location"></span><button id="where" aria-live="polite" title="定位到当前执行行"></button></div>
+      <div class="status">
+        <span id="location"></span><button id="where" aria-live="polite" title="定位到当前执行行"></button>
+        <div id="typeTools" role="group" aria-label="源码显示">
+          <button id="smaller" aria-label="缩小源码字号" title="缩小源码字号">A−</button>
+          <button id="fontSize" aria-label="恢复默认字号" title="恢复默认字号"></button>
+          <button id="larger" aria-label="放大源码字号" title="放大源码字号">A+</button>
+          <button id="wrap" aria-pressed="false" title="切换长行自动换行">换行</button>
+        </div>
+      </div>
       <div id="code"><div class="lines"></div></div>
     </section>
-    <aside id="inspect">
-      <section><h2>局部变量</h2><div id="variables"></div></section>
-      <section class="group"><h2>调用栈</h2><div id="frames"></div></section>
+    <aside id="inspect" tabindex="0" aria-label="调用栈和变量">
+      <details open><summary>调用栈</summary><div id="frames"></div></details>
+      <details open class="group"><summary>变量</summary><div id="variables"></div></details>
     </aside>
   </div>
   <section id="console" class="online">
     <form id="evaluate">
       <label for="expr" id="context">表达式</label>
-      <input id="expr" autocomplete="off" placeholder="输入 Python 表达式" maxlength="600" required>
+      <input id="expr" autocomplete="off" placeholder="输入 Python 表达式，求值可能改变运行状态" maxlength="600" required>
       <button id="run">求值</button><button type="button" id="cancel" hidden>取消修改</button>
     </form>
-    <output id="result"></output>
+    <output id="result" tabindex="0"></output>
   </section>
   <div class="playback">
-    <strong>程序输出</strong><pre id="log"></pre><button id="shutdown" class="online">关闭服务</button>
+    <strong>程序输出</strong><pre id="log" tabindex="0"></pre><button id="shutdown" class="online">关闭服务</button>
   </div>
 </div>
 <div id="hint" aria-live="polite"></div>
@@ -194,6 +223,36 @@ const folders = new Map(), opened = new Map();
 const labels = {paused:"已暂停", running:"运行中", finished:"已结束", stopped:"已停止"};
 let state={frames:[],bp:Object.create(null),status:"stopped"}, entries=[], frame=0, file="", busy=false;
 let trace=[], pos=0, timer, displayed, editing=null;
+const codePane=$("code");
+function updateFontButtons(){
+  const px=Math.round(parseFloat(getComputedStyle(codePane).fontSize));
+  $("fontSize").textContent=px+"px";
+  $("smaller").disabled=px<=10;
+  $("larger").disabled=px>=28;
+  return px;
+}
+function displayCode(px,wrap){
+  // Keep the first visible source line in place even when wrapping changes line heights.
+  const rect=codePane.getBoundingClientRect();
+  const anchor=document.elementFromPoint(rect.left+8,Math.max(0,rect.top)+12)?.closest(".line");
+  const top=anchor?.getBoundingClientRect().top;
+  codePane.style.setProperty("--code-size",px?px+"px":"");
+  codePane.classList.toggle("wrap",wrap);
+  $("wrap").setAttribute("aria-pressed",wrap);
+  if(anchor)codePane.scrollTop+=anchor.getBoundingClientRect().top-top;
+  if(wrap)codePane.scrollLeft=0;
+  updateFontButtons();
+  try{localStorage.setItem("python-web-debug.view",JSON.stringify({px,wrap}))}catch{}
+}
+const wrapping=()=>codePane.classList.contains("wrap");
+$("smaller").onclick=()=>displayCode(updateFontButtons()-1,wrapping());
+$("larger").onclick=()=>displayCode(updateFontButtons()+1,wrapping());
+$("fontSize").onclick=()=>displayCode(0,wrapping());
+$("wrap").onclick=()=>displayCode(parseInt(codePane.style.getPropertyValue("--code-size"))||0,!wrapping());
+window.addEventListener("resize",updateFontButtons);
+let view;
+try{view=JSON.parse(localStorage.getItem("python-web-debug.view"))}catch{}
+displayCode(view?.px>=10&&view.px<=28?Number(view.px):0,view?.wrap===true);
 function editor(name=null,value=""){
   editing=name;
   $("expr").value=value;
@@ -238,14 +297,31 @@ async function browse(path) {
   if(!res.items)throw Error(res.error||"读取失败");
   return res.items;
 }
-async function showFile(path,n){
+let navigation=0;
+async function showFile(path,n,index){
+  const ticket=++navigation, revision=state.revision;
   try{
-    if(!opened.has(path))opened.set(path,await browse(path));
+    const target=state.frames[index];
+    const lines=opened.get(path)??await browse(path);
+    if(ticket!==navigation||revision!==state.revision)return;
+    if(target&&!target.vars){
+      const reply=await request({action:"locals",revision,frame:index});
+      if(ticket!==navigation||revision!==state.revision)return;
+      if(reply.error)throw Error(reply.error);
+      state.frames[index]=reply.frames[index];
+    }
+    opened.set(path,lines);
+    if(target){frame=index;editor()}
     file=path;
     render();
-    if(n)$("code").firstElementChild.children[n-1]?.scrollIntoView({block:"nearest"});
-    else $("code").scrollTop=0;
-  }catch(err){$("hint").textContent=String(err)}
+    codePane.scrollLeft=0;
+    if(n)codePane.firstElementChild.children[n-1]?.scrollIntoView({block:"center"});
+    else codePane.scrollTop=0;
+  }catch(err){if(ticket===navigation)$("hint").textContent=String(err)}
+}
+function selectFrame(i){
+  const f=state.frames[i];
+  if(f&&!busy)showFile(f.file,f.line,i);
 }
 function tree(prefix,items,level=0){
   for(const item of items){
@@ -256,12 +332,16 @@ function tree(prefix,items,level=0){
         try{folders.set(path,await browse(path))}
         catch(err){$("hint").textContent=String(err);return}
       }
-      render();
+      refreshTree();
     },file===path);
     b.style.paddingLeft=(8+level*12)+"px";
     b.title=path;
     if(dir&&folders.has(path))tree(path,folders.get(path),level+1);
   }
+}
+function refreshTree(){
+  $("files").replaceChildren();
+  tree("",entries);
 }
 // Keep the code DOM intact when stepping within the same file.
 function drawCode(selected,follow){
@@ -295,20 +375,88 @@ function drawCode(selected,follow){
   }
 }
 
+// Expansion belongs to one pause and frame. Stepping discards its DOM and data.
+function add(parent,tag,label=""){
+  const el=document.createElement(tag);
+  el.textContent=label;
+  parent.append(el);
+  return el;
+}
+function variable(parent,name,text,path){
+  const expandable=path&&!offline;
+  const box=add(parent,expandable?"details":"div");
+  box.className="object";
+  const label=add(box,expandable?"summary":"div",name+" ");
+  if(!expandable)label.className="leaf";
+  add(label,"small",text);
+  if(!expandable)return;
+  const content=add(box,"div");
+  content.className="children";
+  const revision=state.revision, index=frame;
+  async function load(offset=0,start=[]){
+    content.textContent="正在读取…";
+    try{
+      const reply=await request({action:"expand",frame:index,revision,path,offset,start});
+      if(!box.isConnected||state.revision!==revision||frame!==index)return;
+      if(reply.error)throw Error(reply.error);
+      const data=reply.result;
+      content.replaceChildren();
+      if(data.rows)return matrix(content,data,load);
+      if(data.note)return add(content,"small",data.note);
+      if(!data.total)return add(content,"small","无可展开的字段");
+      data.items.forEach(([key,v,more],i)=>variable(content,key,v,more?[...path,offset+i]:null));
+      if(offset)add(content,"button","上一页").onclick=()=>load(offset-20);
+      if(offset+data.items.length<data.total)add(content,"button","下一页").onclick=()=>load(offset+20);
+    }catch(error){
+      content.textContent=error.message+" ";
+      add(content,"button","重试").onclick=()=>load();
+    }
+  }
+  box.ontoggle=()=>{if(box.open&&!content.hasChildNodes())load()};
+}
+function matrix(parent,{start,rows},load){
+  if(!start.length)return add(parent,"div",rows[0][0]);
+  const form=add(parent,"form");
+  const input=add(form,"input");
+  input.setAttribute("aria-label","各维度起始索引");
+  input.title="各维起点，用逗号分隔。显示末两维最多 4 × 4 个值";
+  input.value=start.join(", ");
+  add(form,"button","查看切片");
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const coords=input.value.split(",").map(s=>s.trim());
+    if(coords.length===start.length&&coords.every(x=>/^\d+$/.test(x)))load(0,coords.map(Number));
+    else{input.setCustomValidity("请输入 "+start.length+" 个用逗号分隔的非负整数");input.reportValidity()}
+  };
+  input.oninput=()=>input.setCustomValidity("");
+  const table=add(parent,"table");
+  const head=add(table,"tr");
+  if(start.length>1)add(head,"th","索引");
+  rows[0].forEach((_,j)=>add(head,"th",start.at(-1)+j));
+  rows.forEach((row,i)=>{
+    const tr=add(table,"tr");
+    if(start.length>1)add(tr,"th",start.at(-2)+i);
+    row.forEach(value=>{
+      const short=value.length>7&&Number.isFinite(Number(value))?Number(value).toPrecision(4):value;
+      add(tr,"td",short).title=value;
+    });
+  });
+}
 function render(follow=false) {
   const {bp,frames,status,pid,output}=state;
   const selected=frames[frame];
   $("expr").disabled=$("run").disabled=!selected;
-  for(const id of ["files","frames","variables","breaks"]) $(id).replaceChildren();
+  for(const id of ["frames","variables","breaks"]) $(id).replaceChildren();
   $("folder").textContent=state.label||"";
-  tree("",entries);
+  if(displayed!==file)refreshTree();
   for(const name of Object.keys(bp)) {
     for(const n of bp[name]||[]) {
       const b=row("breaks",name,()=>showFile(name,n),false,n);
       b.insertAdjacentHTML("afterbegin",'<i class="point"></i>');
     }
   }
-  frames.forEach((f,i)=>row("frames",f.name,()=>{frame=i;file=f.file;editor();render(true)},i===frame,key(f)).classList.add("stack"));
+  frames.forEach((f,i)=>row("frames",f.name,()=>selectFrame(i),i===frame,key(f)).classList.add("stack"));
+  if(selected?.variableError)add($("variables"),"small","无法读取变量 · "+selected.variableError);
   for(const [name,v] of Object.entries(selected?.vars||{})) {
     const div=document.createElement(offline?"div":"button");
     if(!offline){
@@ -319,9 +467,13 @@ function render(follow=false) {
     div.innerHTML="<span>"+escapeHTML(name)+"</span><b>"+escapeHTML(v)+"</b>";
     $("variables").append(div);
   }
-  $("location").textContent=file;
+  for(const [name,text] of Object.entries(selected?.objects||{}))variable($("variables"),name,text,[name]);
+  const error=frames[0]?.exception||state.exception;
+  $("exception").hidden=!error;
+  $("exception").textContent=error?"未捕获异常 · "+error:"";
+  $("location").textContent=$("location").title=file;
   const title=offline?"回放":labels[status]+(state.exitCode!=null?" · 退出码 "+state.exitCode:"");
-  $("where").textContent=title+(frames.length?" · "+key(frames[0]):"");
+  $("where").textContent=(frame?"回到执行行":title)+(frames.length?" · "+key(frames[0]):"");
   $("where").disabled=!frames.length;
   drawCode(selected,follow);
   $("log").textContent=output||"暂无输出";
@@ -336,7 +488,7 @@ function render(follow=false) {
     $("position").textContent=trace.length?(pos+1)+" / "+trace.length:"";
     $("back").disabled=pos===0;
     $("restart").disabled=!trace.length;
-    $("hint").textContent=trace.length?"程序输出为本次录制的最终输出。":"请选择录制生成的 JSON 文件。";
+    $("hint").textContent=trace.length?"最终输出"+(state.exitCode!=null?" · 退出码 "+state.exitCode:"")+" · 回放仅含变量摘要":"请选择录制生成的 JSON 文件。";
   }else{
     $("hint").textContent=status==="paused"&&!selected?"当前帧在项目目录外，可继续运行或单步跳出。":"";
   }
@@ -350,6 +502,7 @@ async function request(data){
 async function api(action,extra={}) {
   if(busy)return;
   if(offline)return replay(action,extra);
+  if(action!=="state"||state.status!=="running")navigation++;
   busy=true;
   clearTimeout(timer);
   const started=performance.now();
@@ -396,6 +549,7 @@ async function api(action,extra={}) {
 
 function go(i){
   if(!trace.length)return;
+  navigation++;
   pos=Math.max(0,Math.min(i,trace.length-1));
   state.frames=trace[pos];
   frame=0;file=state.frames[0].file;
@@ -425,9 +579,9 @@ function loadRecording(d){
      !d.trace.every(stack=>Array.isArray(stack)&&stack.length&&stack.every(f=>
        typeof f.name==="string"&&typeof f.file==="string"&&Object.hasOwn(d.sources,f.file)
        &&Number.isInteger(f.line)&&f.line>0&&f.line<=d.sources[f.file].length
-       &&f.vars&&strings(Object.values(f.vars)))))throw Error("录制格式错误");
+       &&f.vars&&strings(Object.values(f.vars))&&strings(Object.values(f.objects||{})))))throw Error("录制格式错误");
   trace=d.trace;
-  state={bp:Object.create(null),label:d.label,output:d.output};
+  state={bp:Object.create(null),label:d.label,output:d.output,exitCode:d.exitCode};
   entries=Object.keys(d.sources);
   opened.clear();displayed=null;
   for(const name of entries)opened.set(name,d.sources[name]);
@@ -444,7 +598,7 @@ $("load").onchange=async e=>{
 };
 $("back").onclick=()=>go(pos-1);
 $("seek").oninput=e=>go(+e.target.value);
-$("where").onclick=()=>{frame=0;file=state.frames[0].file;editor();render(true)};
+$("where").onclick=()=>selectFrame(0);
 for(const [id,action] of Object.entries({into:"stepIn",over:"next",out:"stepOut",continue:"continue",stop:"stop",pause:"pause"})) $(id).onclick=()=>api(action);
 $("restart").onclick=()=>api("start");
 $("shutdown").onclick=()=>{if(confirm("停止当前任务并关闭本机网页服务？"))api("shutdown")};

@@ -9,6 +9,10 @@ import tokenize
 from pathlib import Path
 from queue import Empty, Queue
 
+# A normal DAP variables request formats every local (including GPU tensors).
+# Run one metadata-only query instead. No project imports or sys.path changes.
+PROBE = __spec__.loader.get_data(str(Path(__file__).with_name("values.py"))).decode()
+
 
 def resolve(name):
     root = Path.cwd().resolve()
@@ -55,8 +59,9 @@ def read_messages(stream, inbox, state):
 
 
 class Session:
-    def __init__(self, launch, breakpoints):
+    def __init__(self, launch, breakpoints, recording=False):
         self.launch = launch
+        self.recording = recording
         self.proc = None
         self.seq = 0
         self.state = dict(status="stopped", frames=[], bp=breakpoints, pid=None,
@@ -120,7 +125,7 @@ class Session:
 
     def start(self):
         self.close()
-        self.state.update(status="running", output="", exitCode=None)
+        self.state.update(status="running", output="", exitCode=None, exception=None)
         self.pending, self.inbox, self.halt = {}, Queue(), None
         self.proc = subprocess.Popen([sys.executable, "-B", "-m", "debugpy.adapter"],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -140,7 +145,7 @@ class Session:
             self.set_points(name, lines)
             if lines and not points[name]:
                 raise ValueError(f"无法在 {name} 设置断点，请选择可执行行")
-        self.call("setExceptionBreakpoints", filters=[])
+        self.call("setExceptionBreakpoints", filters=["uncaught"])
         self.call("configurationDone")
         self.wait(launch)
 
@@ -162,6 +167,9 @@ class Session:
             return
         self.thread = self.halt["threadId"]
         self.state.update(status="paused", reason=self.halt["reason"])
+        if self.halt["reason"] == "exception":
+            details = [self.halt.get("text"), self.halt.get("description")]
+            self.state["exception"] = ": ".join(filter(None, details)) or "未捕获异常"
         self.refresh()
 
     def refresh(self):
@@ -176,20 +184,49 @@ class Session:
                 name = path.resolve().relative_to(Path.cwd().resolve()).as_posix()
             except ValueError:
                 continue
-            ref = {"id": frame["id"]}
-            values = {}
-            for scope in self.call("scopes", frameId=frame["id"])["scopes"]:
-                if scope["name"] != "Locals":
-                    continue
-                ref["locals"] = scope["variablesReference"]
-                items = self.call("variables", variablesReference=ref["locals"])["variables"]
-                for item in items:
-                    if item.get("type") in ("int", "float", "bool", "str", "bytes", "NoneType"):
-                        values[item["name"]] = item["value"][:160]
-            self.refs.append(ref)
-            frames.append(dict(file=name, line=frame["line"], name=frame["name"], vars=values))
+            self.refs.append(frame["id"])
+            frames.append(dict(file=name, line=frame["line"], name=frame["name"]))
         self.state["frames"] = frames
         self.state["revision"] += 1
+        if frames and self.state["exception"]:
+            frames[0]["exception"] = self.state["exception"]
+        # Live callers are loaded on click. Replay needs every frame up front.
+        for i in range(len(frames)):
+            self.load_locals(i)
+            if not self.recording:
+                break
+
+    def probe(self, index, path=None, offset=0, start=None):
+        # Only literals cross the adapter. The helper's names stay out of the frame.
+        query = (f"(lambda ns, scope: __import__('builtins').exec({PROBE!r}, ns) or "
+                 f"ns['inspect_frame'](scope, {path!r}, {offset!r}, {start!r}))"
+                 "({}, __import__('builtins').locals())")
+        reply = self.call("evaluate", frameId=self.refs[index], context="clipboard",
+                          expression=query)
+        if reply.get("type", "str") != "str":
+            raise ValueError(reply["result"][:200])
+        data = json.loads(ast.literal_eval(reply["result"]))
+        if "error" in data:
+            raise ValueError(data["error"])
+        return data
+
+    def load_locals(self, index):
+        frame = self.state["frames"][index]
+        if "vars" not in frame:
+            try:
+                frame.update(self.probe(index))
+            except (ValueError, SyntaxError) as exc:
+                frame.update(vars={}, variableError=str(exc)[:200])
+
+    def expand(self, data):
+        index, path = data["frame"], data["path"]
+        offset, start = data.get("offset", 0), data.get("start", [])
+        if (not isinstance(path, list) or not 1 <= len(path) <= 32
+                or path[0] not in self.state["frames"][index].get("objects", {})
+                or not isinstance(start, list) or len(start) > 64
+                or any(type(n) is not int or n < 0 for n in [offset, *start, *path[1:]])):
+            raise ValueError("无效的变量路径或索引")
+        return self.probe(index, path, offset, start)
 
     def inspect(self, action, data):
         index = data["frame"]
@@ -199,7 +236,7 @@ class Session:
             raise ValueError("请输入 1 至 600 个字符")
         if action == "eval":
             ast.parse(text, mode="eval")
-            result = self.call("evaluate", expression=text, frameId=ref["id"],
+            result = self.call("evaluate", expression=text, frameId=ref,
                                context="watch")["result"][:2000]
         else:
             name = data["name"]
@@ -208,10 +245,15 @@ class Session:
             value = ast.literal_eval(text)
             if type(value) not in (int, float, bool, str, bytes, type(None)):
                 raise ValueError("请输入数字、布尔值、带引号的字符串、字节串或 None")
-            reply = self.call("setVariable", variablesReference=ref["locals"],
+            scopes = self.call("scopes", frameId=ref)["scopes"]
+            local = next((s for s in scopes if s["name"] == "Locals"), None)
+            if not local:
+                raise ValueError("当前帧没有可修改的局部变量")
+            reply = self.call("setVariable", variablesReference=local["variablesReference"],
                               name=name, value=repr(value))
             result = name + " = " + reply["value"]
         self.refresh()
+        self.load_locals(index)
         return result
 
     def act(self, data):
@@ -238,6 +280,10 @@ class Session:
                     self.poll(0.15)
         elif self.state["status"] != "paused" or data.get("revision") != self.state["revision"]:
             raise ValueError("暂停位置已改变，请刷新页面")
+        elif action == "locals":
+            self.load_locals(data["frame"])
+        elif action == "expand":
+            return self.expand(data)
         elif action in ("eval", "set"):
             return self.inspect(action, data)
         elif action in ("stepIn", "stepOut", "next", "continue"):
@@ -249,10 +295,10 @@ class Session:
     def resume(self, command):
         self.halt = None
         self.call(command, threadId=self.thread)
-        self.state.update(status="running", frames=[])
+        self.state.update(status="running", frames=[], exception=None)
 
     def close(self):
-        self.state.update(status="stopped", frames=[], pid=None)
+        self.state.update(status="stopped", frames=[], pid=None, exception=None)
         proc = self.proc
         if not proc:
             return

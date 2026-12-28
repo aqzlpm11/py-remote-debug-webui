@@ -1,6 +1,7 @@
 """Exercise the actual command and debugpy against a temporary, unrelated project."""
 import json
 from contextlib import contextmanager
+from importlib.util import find_spec
 import os
 from pathlib import Path
 import subprocess
@@ -56,9 +57,11 @@ class DebugTest(unittest.TestCase):
         return state
 
     @contextmanager
-    def serve(self, *args):
+    def serve(self, *args, flags=()):
         self.revision = 0
-        with subprocess.Popen(self.launch(*args), **self.options) as proc:
+        cmd = self.launch(*args)
+        cmd[1:1] = flags
+        with subprocess.Popen(cmd, **self.options) as proc:
             self.base = proc.stdout.readline().strip()
             try:
                 self.assertTrue(self.base.startswith("http://127.0.0.1:"), self.base)
@@ -114,6 +117,70 @@ class DebugTest(unittest.TestCase):
             self.assertIn("20 ['--port', '9000']", self.until_stop("continue")["output"])
             self.assertEqual(self.until_stop("start")["frames"][0]["line"], 4)
             self.assertEqual(self.request("stop")["status"], "stopped")
+
+    def test_frames_and_exception(self):
+        (self.root / "pkg/model.py").write_text(
+            "def scale(x):\n    details = {'values': [x, x + 1]}\n"
+            "    raise ValueError('bad scale')\n")
+        with self.serve("-b", "pkg/model.py:3", "run.py", "5", "--", "-b", "a b", flags=["-O"]):
+            first = self.until_stop("state")
+            self.assertEqual(first["frames"][0]["file"], "pkg/model.py")
+            self.assertNotIn("vars", first["frames"][1])
+            parent = self.request("locals", frame=1)["frames"][1]
+            self.assertEqual(parent["vars"]["x"], "6")
+            self.assertEqual(self.request("browse", path=parent["file"])["items"][3], "y = scale(x)")
+            args = self.request("eval", frame=1, expression="sys.flags.optimize, sys.argv[2:]")
+            self.assertEqual(args["result"], "(1, ['--', '-b', 'a b'])")
+            items = self.request("expand", frame=0, path=["details", 0])["result"]["items"]
+            self.assertEqual([x[1] for x in items], ["6", "7"])
+            error = self.until_stop("continue")
+            self.assertEqual(error["reason"], "exception")
+            self.assertIn("bad scale", error["exception"])
+            self.assertEqual(self.request("eval", frame=0, expression="x")["result"], "6")
+            self.assertEqual(self.until_stop("continue")["exitCode"], 1)
+
+    @unittest.skipUnless(find_spec("torch") and find_spec("numpy"), "requires torch and numpy")
+    def test_tensor_inspection(self):
+        (self.root / "inspect_batch.py").write_text(
+            "import torch, numpy as np\n"
+            "class Box:\n"
+            "    def __repr__(self): raise AssertionError('unexpected repr')\n"
+            "box = Box()\n"
+            "x = torch.arange(96).reshape(2,6,8).transpose(1,2)\n"
+            "box.batch = {'data': [x]}\n"
+            "y = np.arange(36).reshape(6,6)[:,::-1]\n"
+            "scalar, empty = torch.tensor(3.), torch.empty(0, 8)\n"
+            "reads = []\n"
+            "original = torch.Tensor.tolist\n"
+            "torch.Tensor.tolist = lambda t: reads.append(t.numel()) or original(t)\n"
+            "torch.Tensor.__repr__ = lambda t: reads.append(-1) or 'unexpected repr'\n"
+            "step = 1\nstep += 1\nprint(step)\n")
+        with self.serve("-b", "inspect_batch.py:13", "inspect_batch.py"):
+            def expand(*path, start=None):
+                return self.request("expand", frame=0, path=path, start=start or [])["result"]
+
+            first = self.until_stop("state")
+            self.assertIn("Tensor (2, 8, 6)", first["frames"][0]["objects"]["x"])
+            self.until_stop("next")
+            self.assertEqual(self.request("eval", frame=0, expression="reads")["result"], "[]")
+            self.assertEqual(expand("box", 0, 0, 0, start=[1, 2, 3])["rows"][0], ["74", "82", "90"])
+            self.assertEqual(expand("x")["rows"][0], ["0", "8", "16", "24"])
+            self.assertEqual(expand("y")["rows"][0], ["5", "4", "3", "2"])
+            self.assertEqual(expand("scalar")["rows"], [["3.0"]])
+            self.assertIn("note", expand("empty"))
+            self.assertEqual(self.request("eval", frame=0, expression="reads")["result"], "[12, 16, 1]")
+            self.revision = first["revision"]
+            self.assertIn("error", self.request("expand", frame=0, path=["x"]))
+
+    def test_failed_recording(self):
+        (self.root / "bad.py").write_text("x = 3\nraise ValueError('bad input')\n")
+        dest = self.root / "bad.json"
+        run = subprocess.run(self.launch("--record", str(dest), "bad.py"), **self.options, timeout=45)
+        self.assertEqual(run.returncode, 1, run.stderr)
+        capture = json.loads(dest.read_text(encoding="utf-8"))
+        self.assertEqual(capture["exitCode"], 1)
+        self.assertIn("bad input", capture["trace"][-1][0]["exception"])
+        self.assertEqual(capture["trace"][-1][0]["vars"]["x"], "3")
 
     def test_record(self):
         for suffix in ("json", "html"):

@@ -2,6 +2,7 @@
 import argparse
 import json
 import secrets
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,17 +37,24 @@ def record(session, dest):
             name = frame["file"]
             if name not in sources:
                 sources[name] = browse(name)
-        session.resume("stepIn")
+        session.resume("continue" if session.state["exception"] else "stepIn")
+    code = session.state.get("exitCode")
+    if code is None:
+        raise ValueError("未收到程序退出码")
     if not trace:
-        raise ValueError("没有录到项目代码，请检查入口或断点\n" + session.state["output"])
+        print("没有录到项目代码，请检查入口或断点\n" + session.state["output"], file=sys.stderr)
+        return code or 2
     payload = json.dumps(dict(version=1, label=session.state["label"], sources=sources,
-                              trace=trace, output=session.state["output"]), ensure_ascii=False)
+                              trace=trace, exitCode=code, output=session.state["output"]), ensure_ascii=False)
     if dest.suffix.lower() == ".html":
         data = '<script id="capture" type="application/json">' + payload.replace("<", r"\u003c") + "</script>"
         payload = page().decode().replace("<!-- CAPTURE -->", data)
     with dest.open("x", encoding="utf-8") as f:
         f.write(payload)
-    print(f"{dest.resolve()} ({len(trace)} steps)")
+    print(f"{dest.resolve()} ({len(trace)} steps, exit {code})")
+    if code:
+        print(session.state["output"][-2000:], file=sys.stderr)
+    return code
 
 
 def serve(session, port):
@@ -91,7 +99,8 @@ def serve(session, port):
                         response = dict(items=browse(data["path"]))
                     else:
                         result = session.act(data)
-                        response = dict(session.state, result=result)
+                        response = (dict(result=result) if action == "expand"
+                                    else dict(session.state, result=result))
                 except (OSError, EOFError, ValueError, RuntimeError, SyntaxError,
                         KeyError, IndexError, TypeError) as exc:
                     response = dict(session.state, error=str(exc))
@@ -117,9 +126,13 @@ def main():
     parser.add_argument("-b", "--break-at", action="append", default=[], metavar="FILE:LINE",
                         help="pause here instead of at entry (repeatable)")
     parser.add_argument("-m", action="store_true", help="run a module instead of a script")
-    parser.add_argument("entry", help="project script or module")
-    parser.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the program")
+    parser.add_argument("command", nargs=argparse.REMAINDER, metavar="entry",
+                        help="project script or module followed by its arguments")
     args = parser.parse_args()
+    if args.command[:1] == ["--"]:
+        args.command.pop(0)
+    if not args.command:
+        parser.error("请指定项目脚本或模块")
     if not 0 <= args.port <= 65535:
         parser.error("端口必须在 0 到 65535 之间")
     if args.record and args.record.suffix.lower() not in (".html", ".json"):
@@ -127,11 +140,17 @@ def main():
     if find_spec("debugpy") is None:
         parser.error("请在当前 Python 环境安装 debugpy（python -m pip install debugpy）")
     try:
-        launch = dict(args=args.args)
+        # Keep interpreter switches separate from program arguments (including '--').
+        flags = (sys.orig_argv[1:-len(sys.argv)] if hasattr(sys, "orig_argv")
+                 else subprocess._args_from_interpreter_flags())
+        if flags[-1:] == ["--"]:
+            flags.pop()
+        entry, *arguments = args.command
+        launch = dict(args=arguments, pythonArgs=flags)
         if args.m:
-            launch["module"] = args.entry
+            launch["module"] = entry
         else:
-            script = resolve(args.entry)
+            script = resolve(entry)
             if not script.is_file():
                 parser.error("请指定项目中的脚本文件")
             launch["program"] = str(script)
@@ -144,10 +163,10 @@ def main():
             if not 1 <= int(line) <= len(browse(name)):
                 parser.error(f"断点超出源码范围 {spec}")
             points.setdefault(name, []).append(int(line))
-        session = Session(launch, points)
+        session = Session(launch, points, recording=bool(args.record))
         try:
             if args.record:
-                record(session, args.record)
+                return record(session, args.record)
             else:
                 serve(session, args.port)
         finally:
@@ -155,8 +174,8 @@ def main():
     except (OSError, EOFError, ValueError, RuntimeError, SyntaxError) as exc:
         parser.error(str(exc))
     except KeyboardInterrupt:
-        pass
+        return 130
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
