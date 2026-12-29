@@ -162,28 +162,32 @@ body.replay #variables b{text-decoration:none}
 #companion[aria-expanded=true]{background:var(--tint)}
 #conversation{border-top:1px solid var(--line);padding:5px 10px;font-size:13px}
 #conversation .chatBar,#askForm{display:flex;align-items:center;gap:7px}
+#conversation .chatBar{flex-wrap:wrap}
+#channel{font:inherit;color:var(--teal);background:white;border:1px solid var(--line);padding:4px;border-radius:5px}
+#toolLabel{white-space:nowrap}
+#aiStatus{min-width:0;max-width:100%}
 #chatPlace{color:var(--muted);flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font:12px var(--mono)}
-#thread{max-height:clamp(80px,18vh,260px);overflow:auto;overscroll-behavior:contain}
-#thread .message{display:flex;gap:10px;padding:5px 0;margin:0;color:var(--ink);font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
-#thread .message>strong{flex:none;width:42px;color:var(--teal)}
-#thread .user{background:#f5f8fa}
-#thread .user strong{color:var(--muted)}
-#thread .message>div{min-width:0;overflow-wrap:anywhere}
-#thread button{color:var(--teal);font:12px var(--mono);padding:1px 4px;white-space:normal;text-align:left;text-decoration:underline}
-#thread .user>div{white-space:pre-wrap}
-#thread p,#thread h4{margin:0 0 4px;color:inherit;font:inherit}
-#thread h4{font-weight:bold}
-#thread ul,#thread ol,#thread blockquote{margin:3px 0;padding-left:20px}
-#thread blockquote{border-left:3px solid #71aa9d;color:var(--muted)}
-#thread code,#thread pre{font:12px/1.55 var(--mono);background:#edf3f6;border-radius:4px;padding:1px 4px}
-#thread pre{white-space:pre-wrap;padding:7px 10px;margin:4px 0}
-#thread table{border-collapse:collapse;font-size:12px;margin:4px 0}
-#thread th,#thread td{border:1px solid var(--line);text-align:left;padding:3px 9px}
-#thread th{background:#edf5f5}
-#thread:has(.flow){max-height:30vh}
+.chatLog{max-height:clamp(80px,18vh,260px);overflow:auto;overscroll-behavior:contain}
+.chatLog .message{display:flex;gap:10px;padding:5px 0;margin:0;color:var(--ink);font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+.chatLog .message>strong{flex:none;width:42px;color:var(--teal)}
+.chatLog .user{background:#f5f8fa}
+.chatLog .user strong{color:var(--muted)}
+.chatLog .message>div{min-width:0;overflow-wrap:anywhere}
+.chatLog button{color:var(--teal);font:12px var(--mono);padding:1px 4px;white-space:normal;text-align:left;text-decoration:underline}
+.chatLog .user>div{white-space:pre-wrap}
+.chatLog p,.chatLog h4{margin:0 0 4px;color:inherit;font:inherit}
+.chatLog h4{font-weight:bold}
+.chatLog ul,.chatLog ol,.chatLog blockquote{margin:3px 0;padding-left:20px}
+.chatLog blockquote{border-left:3px solid #71aa9d;color:var(--muted)}
+.chatLog code,.chatLog pre{font:12px/1.55 var(--mono);background:#edf3f6;border-radius:4px;padding:1px 4px}
+.chatLog pre{white-space:pre-wrap;padding:7px 10px;margin:4px 0}
+.chatLog table{border-collapse:collapse;font-size:12px;margin:4px 0}
+.chatLog th,.chatLog td{border:1px solid var(--line);text-align:left;padding:3px 9px}
+.chatLog th{background:#edf5f5}
+.chatLog:has(.flow){max-height:30vh}
 .flow{position:relative}
-#thread figure{margin:5px 0;border:1px solid #d9e4e8;background:#fbfdfd;border-radius:7px;padding:4px 78px 4px 5px}
-#thread .message>div:has(figure){flex:1}
+.chatLog figure{margin:5px 0;border:1px solid #d9e4e8;background:#fbfdfd;border-radius:7px;padding:4px 78px 4px 5px}
+.chatLog .message>div:has(figure){flex:1}
 .flow svg{display:block;max-width:100%;width:100%;height:auto;max-height:22vh;font:14px "Segoe UI","Microsoft YaHei",sans-serif;text-anchor:middle;fill:var(--ink)}
 .flow .sourceRef{font:12px var(--mono);text-decoration:underline;fill:#006f60}
 .flow .edgeLabel{font-size:12px;paint-order:stroke;stroke:white;stroke-width:5px}
@@ -196,7 +200,7 @@ body.replay #variables b{text-decoration:none}
 .flow.full svg{height:100%;max-height:none}
 .flow.full button+button{right:114px}
 .flow.full.actual svg{width:var(--chart-width);max-width:none;height:auto}
-#chatStatus{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#chatStatus,#aiStatus{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 #chatCancel{color:#a34339}
 #askForm{padding-top:4px}
 #question{resize:none;flex:1;min-width:0;padding:6px 9px;border:1px solid #bed1d5;font:inherit;line-height:1.5;border-radius:6px}
@@ -307,14 +311,20 @@ body.replay #variables b{text-decoration:none}
   </div>
   <section id="conversation" class="online" aria-label="陪伴调试" hidden>
     <div class="chatBar">
-      <strong>陪伴调试</strong><span id="chatPlace"></span>
+      <select id="channel" aria-label="对话通道">
+        <option value="agent">外部 Agent</option><option value="ai">浏览器模型</option>
+      </select>
+      <label id="toolLabel" hidden title="允许模型请求额外的只读分析，读取源码前逐次确认"><input id="tools" type="checkbox">只读工具</label><span id="chatPlace"></span>
       <span id="chatStatus" role="status">请让 Agent 进入陪伴调试模式</span>
       <button id="chatCancel" hidden>撤回问题</button>
+      <span id="aiStatus" role="status" hidden></span>
+      <button id="aiStop" hidden>停止</button>
       <button id="chatHide">收起</button>
     </div>
-    <div id="thread" role="log" tabindex="0" aria-label="对话记录"></div>
+    <div id="aiLog" class="chatLog" role="log" tabindex="0" aria-label="模型对话" hidden></div>
+    <div id="thread" class="chatLog" role="log" tabindex="0" aria-label="对话记录"></div>
     <form id="askForm">
-      <textarea id="question" rows="2" aria-label="向 Agent 提问" placeholder="输入问题，Enter 发送，Shift + Enter 换行" maxlength="2000" autocomplete="off"></textarea>
+      <textarea id="question" rows="2" aria-label="输入问题" placeholder="输入问题，Enter 发送，Shift + Enter 换行" maxlength="2000" autocomplete="off"></textarea>
       <button id="sendQuestion" disabled>发送</button>
     </form>
   </section>
@@ -858,9 +868,10 @@ function quickAsk(prompt=""){
   if($("conversation").hidden)toggleChat();
   chatPlace();question.focus();
   if(!prompt)return;
-  if(question.value.trim()){$("chatStatus").textContent="已保留现有草稿，请编辑后发送";return}
+  if(modelMode&&bridge?.busy)return;
+  if(question.value.trim()){$(modelMode?"aiStatus":"chatStatus").textContent="已保留现有草稿，请编辑后发送";return}
   question.value=prompt;sendEnabled();
-  if(chatState==="ready"&&!posting)$("askForm").requestSubmit();
+  if(!$("sendQuestion").disabled)$("askForm").requestSubmit();
 }
 const prompts=["结合当前调试现场解释选中代码的作用和输入输出。",
   "追踪选中内容的来源，标出关键赋值、调用位置和已知的形状变化。",
@@ -1083,7 +1094,7 @@ async function api(action,extra={}) {
   if(offline)return replay(action,extra);
   if(action==="shutdown")closing=true;
   if(action!=="state"||state.status!=="running")navigation++;
-  busy=true;
+  busy=true;sendEnabled();
   clearTimeout(timer);
   const started=performance.now();
   try {
@@ -1129,7 +1140,7 @@ async function api(action,extra={}) {
     }
   }catch(e){$("hint").textContent=String(e)}
   finally{
-    busy=false;
+    busy=false;sendEnabled();
     if(state.status==="running"&&!state.error)timer=setTimeout(()=>api("state"),300);
   }
 }
@@ -1137,14 +1148,47 @@ async function api(action,extra={}) {
 // Chat uses the same sleeping listener as navigation. Keep drafts in this tab only.
 const question=$("question"),companion=$("companion"),thread=$("thread");
 let chatState="offline",chatPending,delivery,chatTimer,posting=false,unread=false;
-let lastTurn;
+let lastTurn,bridge,modelMode=false,manual=false;
+const drafts={agent:"",ai:""};
+function switchChannel(model){
+  drafts[modelMode?"ai":"agent"]=question.value;
+  modelMode=model;
+  $("channel").value=model?"ai":"agent";
+  question.value=drafts[$("channel").value];
+  thread.hidden=$("chatStatus").hidden=model;
+  $("aiLog").hidden=$("aiStatus").hidden=$("toolLabel").hidden=!model;
+  chatStatus(chatState,$("chatStatus").textContent);
+}
+$("channel").onchange=()=>{manual=true;switchChannel($("channel").value==="ai")};
+function clearAgentDraft(text){
+  if(modelMode){
+    if(drafts.agent.trim()===text)drafts.agent="";
+  }else if(question.value.trim()===text)question.value="";
+}
+function initBridge(){
+  $("aiStatus").textContent="正在检测 AI Bridge…";
+  import("./bridge.js").then(({setup})=>{
+    bridge=setup({$,add,request,snapshot,getState:()=>state,hasView:()=>!!(state.frames[frame]&&file),
+      open:spot=>showFile(spot.file,spot.line,undefined,null,spot),update:sendEnabled,
+      ready:()=>{if(!manual&&!question.value&&!posting&&!chatPending)switchChannel(true)}});
+    sendEnabled();
+  }).catch(()=>{$("aiStatus").textContent="AI Bridge 客户端加载失败"});
+}
 function chatPlace(){
   if($("conversation").hidden)return;
   const spot=state.frames[frame]&&file?key(currentView())+" · 帧 "+frame:"";
   $("chatPlace").textContent=spot+(spot&&attention.name?" · "+attention.name:"");
 }
 function sendEnabled(){
-  $("sendQuestion").disabled=posting||chatState!=="ready"||!question.value.trim();
+  const blocked=busy||closing;
+  $("sendQuestion").disabled=blocked||!question.value.trim()||
+    (modelMode?!bridge||bridge.busy:posting||chatState!=="ready");
+  $("sendQuestion").title=busy?"正在刷新调试现场，请稍后发送":"";
+  $("aiStop").hidden=!modelMode||!bridge?.busy;
+  if(modelMode){
+    companion.dataset.state=bridge?.busy?"pending":"ready";
+    companion.textContent=bridge?.busy?"模型 · 分析中":"浏览器模型";
+  }
 }
 function chatStatus(status,message){
   if(status!=="pending")clearTimeout(chatTimer);
@@ -1152,7 +1196,7 @@ function chatStatus(status,message){
   const label={ready:"可提问",pending:"待回复",offline:"未连接",retry:"重连中"};
   companion.textContent="Agent · "+(unread?"新回复":label[status]);
   $("chatStatus").textContent=message;
-  $("chatCancel").hidden=status!=="pending";
+  $("chatCancel").hidden=modelMode||status!=="pending";
   sendEnabled();
 }
 function toggleChat(){
@@ -1180,7 +1224,7 @@ function chatLine(who,text){
 }
 function updateChat({turns,status}){
   if(delivery&&turns.some(t=>t.id===delivery.id)){
-    if(question.value.trim()===delivery.question)question.value="";
+    clearAgentDraft(delivery.question);
     delivery=null;
   }
   const last=turns.at(-1);
@@ -1229,7 +1273,7 @@ question.onkeydown=e=>{
 $("askForm").onsubmit=async e=>{
   e.preventDefault();
   if($("sendQuestion").disabled)return;
-  if(busy){$("chatStatus").textContent="正在刷新调试现场，请稍后发送";return}
+  if(modelMode)return bridge.ask();
   const text=question.value.trim();
   let sent;
   posting=true;sendEnabled();
@@ -1241,7 +1285,7 @@ $("askForm").onsubmit=async e=>{
                                view:state.frames[frame]&&file?snapshot():null},10000);
     if(reply.error)throw Error(reply.error);
     if(delivery===sent){
-      if(question.value.trim()===text)question.value="";
+      clearAgentDraft(text);
       delivery=null;
       if(chatState==="ready")chatStatus("pending","问题已发送");
     }
@@ -1260,6 +1304,7 @@ $("chatCancel").onclick=async()=>{
 let closing=false;
 function closedPage(){
   closing=true;
+  bridge?.stop();
   clearTimeout(timer);
   state.status="stopped";state.frames=[];state.pid=null;
   chatStatus("offline","服务已关闭");
@@ -1403,5 +1448,5 @@ if(offline){
   $("mode").textContent="离线回放";
   if($("capture"))loadRecording(JSON.parse($("capture").textContent));
   else render();
-}else api("state").then(watch);
+}else{initBridge();api("state").then(watch)}
 </script></body></html>

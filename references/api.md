@@ -1,5 +1,7 @@
 # 在线调试 HTTP 接口
 
+浏览器模型通道独立于下列 HTTP 聊天接口，见文末 [AI Bridge v1](#ai-bridge-v1)。
+
 用终端第一行的完整网页链接作为 `base`，保留末尾的 `/`。路径相对项目根目录，行号从 1 开始，栈帧和变量索引从 0 开始。POST 发送 JSON，检查 HTTP 状态和响应中的 `error`。以下示例只用 Python 标准库。
 
 ```python
@@ -111,3 +113,48 @@ if question["status"] == "question":
 使用带 `mermaid` 标签的代码块绘制基础 `flowchart` 或 `graph`，支持 LR、RL、TD、TB、BT，推荐 LR。节点标签内的第一个源码引用作为跳转目标。行号范围上限 200 行。图表上限 40 个节点、72 条边、5000 字符。省略样式和交互指令。复杂子图、其他图表类型和解析失败的内容按源码显示。示例见 [Skill](../SKILL.md#阅读和讲解代码)。
 
 只在网页显示回答时从本机加载 Markdown 与图表组件。当前调试现场仍通过 `context` 读取。新录制的回放包含文件的静态作用域和变量索引，可以悬停和跳转，不包含在线对话。
+
+## AI Bridge v1
+
+在线网页按需读取同目录的 `bridge.js`。探测只发 Status。用户提问时才调现有 `api` 的 context 获取当前版本摘要，选中的顶层变量优先。提问、模型回答、扩展配置和授权不写入 Python 的 chat、context、录制文件或浏览器网页存储。网页和模型会看到发送的摘要。现有的浏览位置同步、外部 Agent 监听保持独立。
+
+### 浏览器连接
+
+普通 HTTP(S) 顶层网页可按下例检测。保留扩展清单中的公开 key 以保持 ID 一致。不要把上游地址、密钥或请求头传入网页消息。
+
+```js
+const port = chrome.runtime.connect("ombefjgajceokmcjfhamebhokehokkkg", {name: "AI Bridge"});
+port.onMessage.addListener(event => {
+  if (event.type === "Status") console.log(event.configured, event.state);
+});
+port.onDisconnect.addListener(() => { void chrome.runtime.lastError });
+port.postMessage({v: 1, type: "Status", id: "probe"});
+```
+
+每条请求都有 v、type 和 id。编号限 1–96 个英文字母、数字、下划线或连字符。一个 Port 内 Chat 编号不可复用。响应带 v、id 和从 1 开始的 seq。
+
+| type | 其他字段与结果 |
+| --- | --- |
+| Status | 返回 configured、state（ask / waiting / allowed / denied）、stream、tools |
+| Models | 返回 models 数组，首版只有“默认模型” |
+| Chat | model 固定为“默认模型”，messages 使用 Chat Completions 文本格式，可附 tools 函数定义 |
+| Cancel | 使用同一连接和原 Chat 编号，重复取消无副作用 |
+
+Chat 事件按顺序为可选 Waiting、Sent（once 表示一次许可）、Text（text）或 Tool（index、idPart、name、args）增量，最后是 Done、Error 或 Cancelled。错误文案在 error。同编号同内容重发忽略，内容不同返回 Conflict。断线后不能推断是否计费，不自动重试。每个标签页并发 1 次，滚动一分钟 20 次，单条输入 128 KiB，上限 4096 输出 token。授权等待最多 180 秒，模型请求最多 120 秒，浏览器也可能提前中止后台工作。网页 Performance 面板可查看 AI Bridge 的网页确认、授权等待、放行至首段和全程耗时。
+
+网页默认不开工具。开启后仅处理 snapshot 和 read_source，后者接收项目内相对路径 file（.py）与闭区间 first、last（从 1 开始，最多 60 行）。先确认再读取，最多四个调用一轮，每个问题最多三轮。不会执行求值、写入或调试控制。需操作程序时可切换外部 Agent。模型服务需支持 POST 到 API 根地址下的 chat/completions，支持 SSE 或 JSON。禁止重定向，远端必须用 HTTPS，HTTP 仅限 localhost 或 127.0.0.1。
+
+### 权限与本地验证
+
+扩展使用 webNavigation 核对顶层文档，按标签页、来源和完整地址摘要匹配会话。仅保留相关页面的会话状态，不记录访问历史。站点访问权限与网页调用许可独立。设置页按需申请站点权限，清除配置后可在浏览器扩展管理页移除已授站点权限。本地 IndexedDB 保存模型配置和 AES-GCM 加密的密钥，使用不可导出的 Web Crypto 密钥，不同步。这不能防御已控制浏览器或篡改扩展的程序。
+
+在仓库根目录运行以下命令。浏览器测试需要 Node 22.12+、可解析的 playwright-core、匹配的完整 Chromium 和装有 debugpy 的 Python。可用 PYTHON 环境变量指定解释器。测试只在临时扩展副本预授回环站点权限，使用随机测试密钥和本机模拟上游。工具栏菜单通过加载同一菜单页测试。原生站点权限弹窗需在有界面的浏览器另行检查。
+
+```sh
+python -B -m unittest discover -s tests -v
+node --test tests/bridge.test.mjs
+python build_bridge.py
+node tests/bridge.cjs
+python -B -m zipapp scripts -c -o python-web-debug.pyz
+node tests/bridge.cjs python-web-debug.pyz
+```

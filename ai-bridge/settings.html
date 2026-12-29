@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>AI Bridge</title>
+<link rel="stylesheet" href="style.css">
+<body class="settings">
+<h1>模型设置</h1>
+<label>API Base URL<input id="url" placeholder="https://example.com/v1"></label>
+<label>API Key<input type="password" autocomplete="off" id="secret"></label>
+<label>默认模型<input id="model"></label>
+<p>测试会发送一条简短消息，可能产生费用。更换地址需重新输入密钥。</p>
+<button id="test">测试连接</button><button class="primary" id="save">保存</button><button id="clear">清除</button>
+<p role="status"></p>
+<script type="module" src="settings.js"></script></body></html>

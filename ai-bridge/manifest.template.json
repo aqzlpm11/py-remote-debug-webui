@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "AI Bridge",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "webNavigation",
+    "activeTab"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://*/*",
+      "https://*/*"
+    ]
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "options_page": "settings.html",
+  "action": {
+    "default_popup": "menu.html"
+  }
+}

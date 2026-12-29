@@ -115,7 +115,7 @@ def serve(session, port, route):
                     session.poll(0.01)
                     body = json.dumps(context(session.state, view, recent, interactions), ensure_ascii=False).encode()
                 return self.reply(body, "application/json")
-            if self.path in (prefix + "answers.js", prefix + "vendor/markdown.js", prefix + "vendor/diagram.js"):
+            if self.path in (prefix + "answers.js", prefix + "bridge.js", prefix + "vendor/markdown.js", prefix + "vendor/diagram.js"):
                 asset = Path(__file__).parent / self.path[len(prefix):]
                 return self.reply(__spec__.loader.get_data(str(asset)), "text/javascript")
             if self.path != prefix:

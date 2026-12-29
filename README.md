@@ -23,4 +23,15 @@ python /path/to/python-web-debug/scripts train.py --epochs 1
 
 渲染组件随包提供，按需从本机加载，无需安装 Node.js 或联网。
 
+## 在原面板使用浏览器模型
+
+1. 在自己的电脑上解压 `ai-bridge.zip`。从源码安装时，先在仓库根目录运行 `python build_bridge.py` 生成 `ai-bridge/manifest.json` 和 `dist/ai-bridge.zip`。打开 Chrome 的 `chrome://extensions`，开启开发者模式，点“加载已解压的扩展程序”，选择含 `manifest.json` 的目录。目标为 Chrome 116+，仅在 Chromium 159 上做过自动化验证。
+2. 从 AI Bridge 图标打开“模型设置”。填写 OpenAI 兼容 API 根地址（例如 `https://example.com/v1`）、API Key 和模型名，保存并允许访问该模型站点。**密钥只填在扩展设置页**。测试连接会发送一次简短请求，可能收费。切换地址需重新填密钥。
+3. 打开或刷新在线调试页，点“浏览器模型”，输入问题。首次发送会弹出扩展窗口，核对来源并展开预览。选择“允许一次”只放行一次模型请求。“本次会话允许”适用于当前标签页的同一链接，刷新保留，关闭标签页失效。仅对可信网页授权。
+4. 拒绝、×、Esc 或撤销后，刷新不会再弹窗。在原标签页点击扩展图标，选“重新允许询问”，再手动发送。另一页正在询问时，本次请求会立即失败，可稍后重试。停止生成保留已显示的文字，上游仍可能计费。
+
+发送时会附上选区、附近源码、调用栈、变量摘要和最近最多十轮模型问答。常见敏感字段会过滤，仍请自行检查代码和问题。勾选“只读工具”后，每问最多请求模型三次，模型申请额外 Python 源码时需确认路径和范围。普通解释可关闭工具。模型聊天仅保存在当前网页内存，刷新清空。切换到“外部 Agent”可继续原陪伴流程，两个通道独立，不自动转发。离线回放不探测扩展。
+
+扩展可单独安装，不需要在运行 Python 的机器上配置模型。详见[浏览器接口与验证](references/api.md#ai-bridge-v1)。
+
 见 [Skill](SKILL.md) 和 [HTTP 接口](references/api.md)。单文件版可用 `python -m zipapp scripts -c -o python-web-debug.pyz` 生成，启动时用它替换上面的 `scripts` 路径。

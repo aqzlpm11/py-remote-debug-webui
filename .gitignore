@@ -8,6 +8,7 @@ __pycache__/
 *.steps.html
 .local/
 dist/
+/ai-bridge/manifest.json
 /python-web-debug.pyz
 /PLAN.md
 /.vscode/

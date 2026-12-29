@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>AI Bridge</title>
+<link rel="stylesheet" href="style.css">
+<body class="confirm">
+<h1>允许此网页调用你的 AI 模型吗？</h1>
+<strong id="origin"></strong><p id="length"></p>
+<p>将向配置的模型服务发送内容，可能产生费用。会话允许后，此页可继续请求。</p>
+<details><summary>查看本次发送内容</summary><pre></pre></details>
+<section hidden><button class="primary" id="session">本次会话允许</button><button id="once">允许一次</button><button id="deny">拒绝</button></section>
+<p role="status"></p>
+<script type="module" src="confirm.js"></script></body></html>

@@ -236,5 +236,8 @@ def context(state, view, recent, interactions):
     out["frame"] = index
     selected = frames[index]
     values = {**selected.get("vars", {}), **selected.get("objects", {})}
+    focus_name = (out.get("focus") or {}).get("name")
+    if focus_name in values:
+        values = {focus_name: values[focus_name], **values}
     out["variables"] = {k: scalar(k, v) for k, v in list(values.items())[:80]}
     return out

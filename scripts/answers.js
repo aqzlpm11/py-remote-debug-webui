@@ -140,7 +140,7 @@ async function diagram(block,source,open){
       dialog.onclose=()=>{fig.prepend(canvas);dialog.remove()};
       dialog.showModal();
     };
-    const thread=block.closest("#thread");
+    const thread=block.closest(".chatLog");
     const atEnd=thread.scrollHeight-thread.scrollTop-thread.clientHeight<8;
     block.replaceWith(fig);
     if(atEnd)thread.scrollTop=thread.scrollHeight;
