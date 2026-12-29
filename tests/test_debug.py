@@ -302,12 +302,32 @@ class DebugTest(unittest.TestCase):
                 finally:
                     if agent.poll() is None:
                         agent.kill()
-            reply = subprocess.run(args + ["--reply-to", "test", "--stop"], input="见 run.py:1",
+            pending = self.request("watch", since=ready["version"])
+            with subprocess.Popen(args + ["--reply-to", "test"], stdin=subprocess.PIPE, **options) as agent:
+                try:
+                    agent.stdin.write("见 run.py:1")
+                    agent.stdin.close()
+                    again = self.request("watch", since=pending["version"])
+                    self.assertEqual(again["chat"]["turns"][-1]["answer"], "见 run.py:1")
+                    self.assertEqual(again["chat"]["status"], "ready")
+                    self.assertIsNone(agent.poll())
+                    state = self.until_stop("next")
+                    self.assertTrue(self.post("api", action="ask", id="follow", question="现在呢？",
+                                              status="paused", revision=state["revision"])["ok"])
+                    agent.wait(timeout=5)
+                    self.assertEqual(agent.returncode, 0, agent.stderr.read())
+                    item = json.load(agent.stdout)
+                    self.assertEqual(item["id"], "follow")
+                    self.assertEqual(item["context"]["revision"], state["revision"])
+                finally:
+                    if agent.poll() is None:
+                        agent.kill()
+            reply = subprocess.run(args + ["--reply-to", "follow", "--stop"], input="见 run.py:2",
                                    timeout=6, **options)
             self.assertEqual(reply.returncode, 0, reply.stderr)
             self.assertEqual(json.loads(reply.stdout)["status"], "offline")
-            turns = self.request("watch", since=ready["version"])["chat"]["turns"]
-            self.assertEqual(turns[-1]["answer"], "见 run.py:1")
+            turns = self.request("watch", since=again["version"])["chat"]["turns"]
+            self.assertEqual(turns[-1]["answer"], "见 run.py:2")
 
     def test_frames_and_exception(self):
         (self.root / "pkg/model.py").write_text(

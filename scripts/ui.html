@@ -1231,10 +1231,12 @@ $("askForm").onsubmit=async e=>{
   if($("sendQuestion").disabled)return;
   if(busy){$("chatStatus").textContent="正在刷新调试现场，请稍后发送";return}
   const text=question.value.trim();
-  if(delivery?.question!==text)delivery={id:crypto.randomUUID(),question:text};
-  const sent=delivery;
+  let sent;
   posting=true;sendEnabled();
   try{
+    // getRandomValues also works on HTTP origins where randomUUID is unavailable.
+    if(delivery?.question!==text)delivery={id:crypto.getRandomValues(new Uint32Array(4)).join("-"),question:text};
+    sent=delivery;
     const reply=await request({action:"ask",...sent,revision:state.revision,status:state.status,
                                view:state.frames[frame]&&file?snapshot():null},10000);
     if(reply.error)throw Error(reply.error);
@@ -1244,7 +1246,7 @@ $("askForm").onsubmit=async e=>{
       if(chatState==="ready")chatStatus("pending","问题已发送");
     }
   }catch(err){
-    if(delivery===sent)$("chatStatus").textContent=err.message+" · 可重试";
+    if(!sent||delivery===sent)$("chatStatus").textContent=err.message+" · 可重试";
   }finally{posting=false;sendEnabled()}
 };
 $("chatCancel").onclick=async()=>{
