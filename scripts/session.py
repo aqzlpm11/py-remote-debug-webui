@@ -12,6 +12,8 @@ from queue import Empty, Queue
 # A normal DAP variables request formats every local (including GPU tensors).
 # Run one metadata-only query instead. No project imports or sys.path changes.
 PROBE = __spec__.loader.get_data(str(Path(__file__).with_name("values.py"))).decode()
+# Keep the on-demand slicing and definition helpers out of every normal step.
+SUMMARY = PROBE.partition("# On-demand inspection")[0]
 
 
 def resolve(name):
@@ -166,7 +168,7 @@ class Session:
             self.state["status"] = "finished"
             return
         self.thread = self.halt["threadId"]
-        self.state.update(status="paused", reason=self.halt["reason"])
+        self.state.update(status="paused", reason=self.halt["reason"], pause=self.state["revision"] + 1)
         if self.halt["reason"] == "exception":
             details = [self.halt.get("text"), self.halt.get("description")]
             self.state["exception"] = ": ".join(filter(None, details)) or "未捕获异常"
@@ -198,7 +200,8 @@ class Session:
 
     def probe(self, index, path=None, offset=0, start=None):
         # Only literals cross the adapter. The helper's names stay out of the frame.
-        query = (f"(lambda ns, scope: __import__('builtins').exec({PROBE!r}, ns) or "
+        source = SUMMARY if path is None else PROBE
+        query = (f"(lambda ns, scope: __import__('builtins').exec({source!r}, ns) or "
                  f"ns['inspect_frame'](scope, {path!r}, {offset!r}, {start!r}))"
                  "({}, __import__('builtins').locals())")
         reply = self.call("evaluate", frameId=self.refs[index], context="clipboard",
@@ -217,6 +220,21 @@ class Session:
                 frame.update(self.probe(index))
             except (ValueError, SyntaxError) as exc:
                 frame.update(vars={}, variableError=str(exc)[:200])
+
+    def definition(self, data):
+        index, symbol = data["frame"], data["symbol"]
+        if (self.state["frames"][index]["file"] != data["file"]
+                or not all(part.isidentifier() for part in symbol.split("."))):
+            return None
+        try:
+            hit = self.probe(index, symbol)
+            if hit.get("file"):
+                path = resolve(hit["file"])
+                if path.suffix == ".py":
+                    return dict(file=path.relative_to(Path.cwd().resolve()).as_posix(), line=hit["line"])
+        except (ValueError, OSError, SyntaxError):
+            pass  # Not bound yet, defined externally, or only resolvable statically.
+        return None
 
     def expand(self, data):
         index, path = data["frame"], data["path"]
@@ -260,17 +278,21 @@ class Session:
         action = data["action"]
         if action == "state":
             self.poll(0.01)
-        elif action == "start":
+        elif action in ("start", "restart"):
             self.start()
             self.poll(0.15)
         elif action in ("stop", "shutdown"):
             self.close()
-        elif action == "bp":
-            name, line = data["file"], data["line"]
-            if type(line) is not int or not 1 <= line <= len(browse(name)):
+        elif action in ("bp", "setBreakpoints"):
+            name = resolve(data["file"]).relative_to(Path.cwd().resolve()).as_posix()
+            lines = [data["line"]] if action == "bp" else data["lines"]
+            size = len(browse(name))
+            if not isinstance(lines, list) or any(type(n) is not int or not 1 <= n <= size for n in lines):
                 raise ValueError("无效断点")
-            points = set(self.state["bp"].get(name, []))
-            self.set_points(name, points ^ {line})
+            points = set(lines)
+            if action == "bp":
+                points ^= set(self.state["bp"].get(name, []))
+            self.set_points(name, points)
         elif action == "pause" and self.state["status"] == "running":
             self.poll()
             if self.state["status"] == "running":
@@ -280,15 +302,22 @@ class Session:
                     self.poll(0.15)
         elif self.state["status"] != "paused" or data.get("revision") != self.state["revision"]:
             raise ValueError("暂停位置已改变，请刷新页面")
-        elif action == "locals":
-            self.load_locals(data["frame"])
-        elif action == "expand":
-            return self.expand(data)
-        elif action in ("eval", "set"):
-            return self.inspect(action, data)
         elif action in ("stepIn", "stepOut", "next", "continue"):
             self.resume(action)
             self.poll(0.1)
+        elif type(data.get("frame")) is not int or not 0 <= data["frame"] < len(self.refs):
+            raise ValueError("无效栈帧")
+        elif action == "locals":
+            self.load_locals(data["frame"])
+        elif action == "expand":
+            self.load_locals(data["frame"])
+            return self.expand(data)
+        elif action == "definition":
+            return self.definition(data)
+        elif action in ("eval", "set"):
+            if action == "set":
+                self.load_locals(data["frame"])
+            return self.inspect(action, data)
         else:
             raise ValueError("无效操作")
 
@@ -305,8 +334,12 @@ class Session:
         try:
             if proc.poll() is None:
                 self.wait(self.send("disconnect", terminateDebuggee=True), timeout=4)
-                proc.stdin.close()
-                proc.wait(timeout=4)
+                # The adapter can still send its final socket event after acknowledging disconnect.
+                try:
+                    proc.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    proc.stdin.close()
+                    proc.wait(timeout=4)
         except (OSError, EOFError, ValueError, subprocess.TimeoutExpired):
             if proc.poll() is None:
                 proc.kill()

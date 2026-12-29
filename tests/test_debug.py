@@ -1,5 +1,8 @@
 """Exercise the actual command and debugpy against a temporary, unrelated project."""
 import json
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPConnection
+from urllib.parse import urlsplit
 from contextlib import contextmanager
 from importlib.util import find_spec
 import os
@@ -39,11 +42,17 @@ class DebugTest(unittest.TestCase):
     def launch(self, *args):
         return [sys.executable, "-B", str(self.tool), *args]
 
+    def get(self, url):
+        with urllib.request.urlopen(url, timeout=15) as res:
+            return json.load(res)
+
+    def post(self, endpoint, **data):
+        req = urllib.request.Request(self.base + endpoint, json.dumps(data).encode(),
+                                     {"Content-Type": "application/json"})
+        return self.get(req)
+
     def request(self, action, **data):
-        payload = json.dumps(dict(action=action, revision=self.revision, **data)).encode()
-        req = urllib.request.Request(self.base + "api", payload, {"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=15) as res:
-            result = json.load(res)
+        result = self.post("api", action=action, revision=self.revision, **data)
         self.revision = result.get("revision", self.revision)
         return result
 
@@ -65,9 +74,12 @@ class DebugTest(unittest.TestCase):
             self.base = proc.stdout.readline().strip()
             try:
                 self.assertTrue(self.base.startswith("http://127.0.0.1:"), self.base)
-                yield
-                self.request("shutdown")
-                proc.wait(timeout=10)
+                self.reader = proc.stdout.readline().strip().removeprefix("Context ")
+                try:
+                    yield
+                finally:
+                    self.request("shutdown")
+                    proc.wait(timeout=10)
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -97,10 +109,17 @@ class DebugTest(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as err:
                 urllib.request.urlopen(self.base.rsplit("/", 2)[0] + "/")
             self.assertEqual(err.exception.code, 404)
+            for asset in ("answers.js", "vendor/markdown.js", "vendor/diagram.js"):
+                with urllib.request.urlopen(self.base + asset, timeout=5) as res:
+                    self.assertEqual(res.headers.get_content_type(), "text/javascript")
+                    self.assertIn(b"export", res.read())
+            with self.assertRaises(urllib.error.HTTPError):
+                self.get(self.base + "vendor/../session.py")
             self.assertIn("pkg/", self.request("browse", path="")["items"])
             self.assertIn("error", self.request("browse", path=".."))
             first = self.until_stop("state")
             self.assertEqual(first["frames"][0]["line"], 4)
+            self.assertEqual(first["frames"][0]["scalarTypes"]["x"], "int")
             self.assertEqual(self.request("eval", frame=0, expression="x + 1")["result"], "7")
             self.revision = first["revision"]
             self.assertIn("error", self.request("next"))
@@ -117,6 +136,178 @@ class DebugTest(unittest.TestCase):
             self.assertIn("20 ['--port', '9000']", self.until_stop("continue")["output"])
             self.assertEqual(self.until_stop("start")["frames"][0]["line"], 4)
             self.assertEqual(self.request("stop")["status"], "stopped")
+
+    def test_symbol_scopes(self):
+        source = ("def first(x):\n"
+                  "    feat, other = x, 1\n"
+                  "    return '中文😀', feat\n"
+                  "def second(feat):\n"
+                  "    return [feat for feat in range(3)], feat\n")
+        (self.root / "scope.py").write_text(source, encoding="utf-8")
+        with self.serve("run.py", "5"):
+            idx = self.request("symbols", path="scope.py", bindings=True)
+            self.assertEqual(idx["scopes"][1], ["first", 1, 3])
+            self.assertEqual(idx["refs"]["x"][0], [1, 10, 1, "param"])
+            refs = sorted(idx["refs"]["feat"])
+            self.assertEqual(refs[0], [2, 4, 1, "write"])
+            self.assertEqual(refs[1], [3, 19, 1, "read"])
+            self.assertEqual(refs[2], [4, 11, 2, "param"])
+            self.assertEqual([r[2] for r in refs[3:]], [3, 3, 2])
+            self.assertNotIn("refs", self.post("inspect", action="symbols", path="scope.py"))
+
+    def test_agent(self):
+        (self.root / "route.json").write_text(json.dumps([
+            dict(file="pkg/model.py", line=3, note="inspect y")]))
+        with self.serve("--route", "route.json", "run.py", "5"):
+            state = self.until_stop("state")
+            self.assertEqual(state["route"][0]["note"], "inspect y")
+            first = self.get(self.reader)
+            self.assertEqual(first, self.get(self.base + "context"))
+            self.assertEqual(first["execution"]["function"], "scale")
+            self.assertIsNone(first["view"])
+            self.assertNotIn("output", first)
+            self.assertNotIn(self.base, json.dumps(first))
+            with self.assertRaises(urllib.error.HTTPError):
+                self.get(urllib.request.Request(self.reader, b'{"action":"next"}',
+                                               {"Content-Type": "application/json"}))
+            with self.assertRaises(urllib.error.HTTPError):
+                self.post("inspect", action="continue")
+            rev = first["revision"]
+            self.assertIn("error", self.post("navigate", file="../", line=1))
+            self.assertIn("error", self.post("navigate", file="run.py", line=6))
+            self.assertIn("error", self.post("navigate", file="run.py", line=4, highlight=[1, 2]))
+            self.assertIn("error", self.post("inspect", action="eval", frame=-1, revision=rev, expression="x"))
+            self.assertIn("pkg/model.py", self.post("inspect", action="files")["files"])
+            idx = self.post("inspect", action="symbols", path="run.py")
+            self.assertEqual(idx["imports"]["scale"], "pkg.model.scale")
+            target = self.post("navigate", frame=1, revision=rev, highlight=[3, 4])
+            self.assertEqual((target["file"], target["line"]), ("run.py", 4))
+            self.assertEqual(self.request("watch", since=0)["navigation"], target)
+            self.assertIsNone(self.get(self.reader)["view"])
+            parent = dict(frame=1, revision=rev)
+            self.assertEqual(self.post("inspect", action="locals", **parent)["result"]["vars"]["x"], "6")
+            hit = self.post("inspect", action="definition", file="run.py", symbol="scale", **parent)
+            self.assertEqual(hit["result"], dict(file="pkg/model.py", line=1))
+            view = dict(**parent, file="run.py", line=4, visible=[2, 5], navigation=target["id"],
+                        highlight=[3, 4], focus=dict(type="selection", lines=[4, 4], text="scale(x)"))
+            self.assertTrue(self.post("api", action="view", **view)["ok"])
+            snapshot = self.get(self.reader)
+            self.assertEqual(snapshot["execution"]["file"], "pkg/model.py")
+            self.assertEqual(snapshot["view"]["visible"], [2, 5])
+            self.assertEqual(snapshot["view"]["navigation"], target["id"])
+            self.assertEqual(snapshot["focus"]["text"], "scale(x)")
+            self.assertEqual(snapshot["variables"]["x"], "6")
+            view["focus"]["text"] = "api_key = 'private'"
+            self.post("api", action="view", draft="never share me", **view)
+            snapshot = self.get(self.reader)
+            self.assertEqual(snapshot["focus"]["text"], "[redacted]")
+            self.assertNotIn("never share me", json.dumps(snapshot))
+            for _ in range(2):
+                reply = self.post("control", action="setBreakpoints", file="run.py", lines=[4, 4])
+                self.assertEqual(reply["result"]["run.py"], [4])
+            self.post("control", action="setBreakpoints", file="run.py", lines=[])
+            self.assertNotIn("run.py", self.get(self.reader)["breakpoints"])
+            reply = self.post("inspect", action="eval", **parent, expression="x + 1")
+            self.assertEqual(self.get(self.reader)["last_evaluation"]["result"], "7")
+            self.assertIn("error", self.post("api", action="view", **view))
+            self.assertIn("error", self.post("navigate", **parent))
+            self.assertIsNone(self.get(self.reader)["view"])
+            edited = self.post("control", action="set", frame=0, revision=reply["revision"],
+                               name="y", expression="20")
+            change = self.get(self.reader)["last_edit"]
+            self.assertEqual((change["before"], change["after"]), ("12", "20"))
+            reply = self.post("control", action="next", revision=edited["revision"])
+            self.assertNotIn("error", reply)
+            self.assertGreater(self.request("watch", since=target["id"])["change"], target["id"])
+            self.assertEqual(self.until_stop("restart")["status"], "paused")
+            self.assertNotIn("last_edit", self.get(self.reader))
+
+    def test_companion(self):
+        with self.serve("-b", "run.py:4", "run.py", "5"), ThreadPoolExecutor(2) as pool:
+            rev = self.until_stop("state")["revision"]
+            ask = dict(action="ask", id="q1", question="Where is x defined?", status="paused", revision=rev,
+                       view=dict(frame=0, file="run.py", line=3, revision=rev,
+                                 focus=dict(type="selection", lines=[3, 3], text="x")))
+            self.assertIn("error", self.post("api", **ask))
+            self.assertIn("error", self.post("chat", wait=True, timeout=0))
+            waiting = pool.submit(self.post, "chat", wait=True, timeout=8)
+            event = self.request("watch", since=0)
+            self.assertEqual(event["chat"]["status"], "ready")
+            self.assertTrue(self.post("api", **ask)["ok"])
+            item = waiting.result(timeout=3)
+            self.assertEqual(item["context"]["focus"]["text"], "x")
+            self.assertEqual(item["context"]["view"]["line"], 3)
+            self.assertEqual(item["context"]["execution"]["line"], 4)
+            self.assertTrue(self.post("api", **ask)["ok"])
+            self.assertIn("error", self.post("api", **dict(ask, id="q2")))
+            self.assertNotIn(ask["question"], json.dumps(self.get(self.reader)))
+            self.until_stop("next")
+            self.assertNotEqual(rev, self.revision)
+            self.assertEqual(self.post("chat", wait=True), item)
+            self.assertIn("error", self.post("chat", reply_to="wrong", answer="x", wait=False))
+
+            reply = dict(reply_to="q1", answer="See run.py:3")
+            again = pool.submit(self.post, "chat", wait=True, timeout=8, **reply)
+            while True:
+                event = self.request("watch", since=event["version"])
+                if event.get("chat", {}).get("status") == "ready":
+                    break
+            self.assertEqual(event["chat"]["turns"][0]["answer"], reply["answer"])
+            self.assertFalse(again.done())
+            self.assertIn("error", self.post("api", **dict(ask, id="stale")))
+            self.assertEqual(self.post("chat", wait=False, **reply)["status"], "answered")
+            self.assertIn("error", self.post("chat", reply_to="q1", answer="different"))
+            self.assertTrue(self.post("api", action="ask", id="q2", question="Next?", status="paused",
+                                      revision=self.revision)["ok"])
+            self.assertEqual(again.result(timeout=3)["id"], "q2")
+            self.assertTrue(self.post("api", action="cancelQuestion", id="q2")["ok"])
+            self.assertIn("error", self.post("chat", reply_to="q2", answer="late", wait=False))
+            self.assertEqual(self.post("chat", wait=True, timeout=1)["status"], "timeout")
+            chat = self.request("watch", since=-1)["chat"]
+            self.assertEqual(chat["status"], "offline")
+            self.assertEqual(len(chat["turns"]), 2)
+
+    def test_companion_disconnect(self):
+        with self.serve("run.py", "5"), ThreadPoolExecutor(1) as pool:
+            self.until_stop("state")
+            url = urlsplit(self.base)
+            client = HTTPConnection(url.hostname, url.port, timeout=5)
+            client.request("POST", url.path + "chat", b'{"wait":true}', {"Content-Type": "application/json"})
+            ready = self.request("watch", since=0)
+            client.close()
+            self.assertEqual(ready["chat"]["status"], "ready")
+            offline = self.request("watch", since=ready["version"])
+            self.assertEqual(offline["chat"]["status"], "offline")
+            old = pool.submit(self.post, "chat", wait=True, timeout=8)
+            self.request("watch", since=offline["version"])
+            self.assertEqual(self.until_stop("next")["status"], "paused")
+            self.assertFalse(old.done())
+            self.assertEqual(self.post("chat", wait=False)["status"], "offline")
+            self.assertEqual(old.result(timeout=3)["status"], "replaced")
+
+    def test_companion_helper(self):
+        with self.serve("run.py", "5"):
+            state = self.until_stop("state")
+            args = [sys.executable, "-B", str(SCRIPTS / "companion.py")]
+            options = dict(self.options, env=dict(self.options["env"], DEBUG_WEB_URL=self.base))
+            with subprocess.Popen(args, **options) as agent:
+                try:
+                    ready = self.request("watch", since=0)
+                    self.assertEqual(ready["chat"]["status"], "ready")
+                    self.assertTrue(self.post("api", action="ask", id="test", question="当前帧在哪里？",
+                                              status="paused", revision=state["revision"])["ok"])
+                    out, err = agent.communicate(timeout=5)
+                    self.assertEqual(agent.returncode, 0, err)
+                    self.assertEqual(json.loads(out)["question"], "当前帧在哪里？")
+                finally:
+                    if agent.poll() is None:
+                        agent.kill()
+            reply = subprocess.run(args + ["--reply-to", "test", "--stop"], input="见 run.py:1",
+                                   timeout=6, **options)
+            self.assertEqual(reply.returncode, 0, reply.stderr)
+            self.assertEqual(json.loads(reply.stdout)["status"], "offline")
+            turns = self.request("watch", since=ready["version"])["chat"]["turns"]
+            self.assertEqual(turns[-1]["answer"], "见 run.py:1")
 
     def test_frames_and_exception(self):
         (self.root / "pkg/model.py").write_text(
@@ -193,6 +384,7 @@ class DebugTest(unittest.TestCase):
                 data = data.split('<script id="capture" type="application/json">')[1].split("</script>")[0]
             capture = json.loads(data)
             self.assertIn("pkg/model.py", capture["sources"])
+            self.assertEqual(capture["symbols"]["pkg/model.py"]["refs"]["x"][0][3], "param")
             self.assertIn("8 ['</script>']", capture["output"])
             self.assertTrue(any(stack[0]["name"] == "scale" for stack in capture["trace"]))
             self.assertNotEqual(subprocess.run(cmd, **self.options, timeout=5).returncode, 0)

@@ -1,6 +1,6 @@
 # Python Web Debug
 
-在项目根目录用项目的 Python 启动调试器，打开终端打印的 HTTP 链接。默认停在入口，点击行号设置断点。
+在项目根目录用项目的 Python 启动调试器，打开终端第一行的 HTTP 链接。默认停在入口，点击行号设置断点。
 
 ```sh
 python -m pip install debugpy
@@ -9,8 +9,16 @@ python /path/to/python-web-debug/scripts train.py --epochs 1
 
 - 指定断点时，在脚本名前加 `-b model.py:42`。模块入口用 `-m pkg.train`。
 - 未捕获异常会自动暂停。点击变量展开对象或修改标量，展开 Tensor 和 NumPy 数组时可输入各维起点，每次最多读取 4 × 4 个值。
+- 用 `Ctrl / ⌘ + P` 搜索文件，可输入 `model.py:42`。悬停时淡色标出可见区域内的同词或相同字符串，区分大小写。单击变量高亮同一作用域中的引用。按住 `Ctrl / ⌘` 点击符号跳到赋值位置、参数或定义，`Alt + ← / →` 后退或前进。
+- 悬停查看变量摘要，点击右侧小三角原地展开或收起数据。点击“转到定义”定位源码，按 `Esc` 关闭浮窗。
 - 源码默认不换行。用 `A−` / `A+` 调整字号，点击字号恢复默认，点击“换行”切换长行显示。
 - 在脚本名前加 `--record run.html` 录制，打开文件即可回退或跳转。回放只保存变量摘要。程序异常退出时请同时检查录制文件和退出码。
 - 只监听 `127.0.0.1`。持有链接的人可执行 Python 表达式，录制文件包含源码和变量，请勿公开。
 
-Agent 使用 [SKILL.md](SKILL.md)。单文件版可用 `python -m zipapp scripts -c -o python-web-debug.pyz` 生成，启动时用它替换上面的 `scripts` 路径。
+与 Agent 协作时，保留一个调试标签页。在暂停时选中代码、点击变量或展开切片，向启动服务的 Agent 提问。Agent 能读取最近的关注位置，也能跳转并用紫色标出讲解范围。黄色仍表示执行行。第二行的 `Context` 链接只提供现场摘要，也可能包含敏感内容。
+
+需要在调试网页内提问时，告诉启动服务的 Agent “开启陪伴调试”。点击顶部的 **Agent**，显示“可提问”后按 Enter 发送，Shift + Enter 换行。问题附带发送时的现场，等待回答期间可以继续单步。选中代码可快速解释、追踪来源或绘制流程图。回答支持 Markdown、表格和基础 Mermaid 流程图。点击 `文件.py:行号` 或标有源码位置的图中节点，即可跳转并高亮。调试服务只在内存中保留最近 10 轮对话。
+
+渲染组件随包提供，按需从本机加载，无需安装 Node.js 或联网。
+
+见 [Skill](SKILL.md) 和 [HTTP 接口](references/api.md)。单文件版可用 `python -m zipapp scripts -c -o python-web-debug.pyz` 生成，启动时用它替换上面的 `scripts` 路径。

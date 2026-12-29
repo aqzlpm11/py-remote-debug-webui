@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.util import find_spec
 from pathlib import Path
 
+from chat import Chat
+from project import context, destination, files, interaction, read_route, symbols, view_at
 from session import Session, browse, resolve
 
 
@@ -17,7 +19,7 @@ def page():
     return __spec__.loader.get_data(str(Path(__file__).with_name("ui.html")))
 
 
-def record(session, dest):
+def record(session, dest, route):
     if dest.exists():
         raise ValueError(f"文件已存在，拒绝覆盖 {dest}")
     trace, sources = [], {}
@@ -44,7 +46,9 @@ def record(session, dest):
     if not trace:
         print("没有录到项目代码，请检查入口或断点\n" + session.state["output"], file=sys.stderr)
         return code or 2
+    index = {name: symbols(name, lines) for name, lines in sources.items()}
     payload = json.dumps(dict(version=1, label=session.state["label"], sources=sources,
+                              symbols=index, route=[p for p in route if p["file"] in sources],
                               trace=trace, exitCode=code, output=session.state["output"]), ensure_ascii=False)
     if dest.suffix.lower() == ".html":
         data = '<script id="capture" type="application/json">' + payload.replace("<", r"\u003c") + "</script>"
@@ -57,9 +61,34 @@ def record(session, dest):
     return code
 
 
-def serve(session, port):
+def serve(session, port, route):
     prefix = "/" + secrets.token_urlsafe(24) + "/"
-    lock = threading.Lock()
+    reader = "/context/" + secrets.token_urlsafe(24)
+    view = None
+    recent, interactions = [], {}
+    lock = threading.Condition()
+    # A single pending command, not a log. Browser steps never wake the listener.
+    event = dict(version=0, change=0, navigation=None)
+    inspect = {"files", "symbols", "browse", "locals", "definition", "expand", "eval"}
+    control = {"setBreakpoints", "stepIn", "next", "stepOut", "continue", "pause",
+               "set", "restart", "start", "stop", "shutdown"}
+
+    def publish(target=None):
+        event["version"] += 1
+        if target:
+            target["id"] = event["version"]
+        else:
+            event["change"] = event["version"]
+        event["navigation"] = target
+        lock.notify_all()
+
+    def chat_changed():
+        # Wake the existing page listener without triggering a debug state refresh.
+        event["version"] += 1
+        event["chatVersion"] = event["version"]
+        lock.notify_all()
+
+    chat = Chat(lock, chat_changed)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -73,40 +102,131 @@ def serve(session, port):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Frame-Options", "DENY")
             self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except ConnectionError:
+                pass  # The tab closed during a long poll.
 
         def do_GET(self):
-            if self.headers.get("Host") != host or self.path != prefix:
+            if self.headers.get("Host") != host:
+                return self.send_error(404)
+            if self.path in (reader, prefix + "context"):
+                with lock:
+                    session.poll(0.01)
+                    body = json.dumps(context(session.state, view, recent, interactions), ensure_ascii=False).encode()
+                return self.reply(body, "application/json")
+            if self.path in (prefix + "answers.js", prefix + "vendor/markdown.js", prefix + "vendor/diagram.js"):
+                asset = Path(__file__).parent / self.path[len(prefix):]
+                return self.reply(__spec__.loader.get_data(str(asset)), "text/javascript")
+            if self.path != prefix:
                 return self.send_error(404)
             self.reply(page(), "text/html")
 
+        def dispatch(self, action, data):
+            nonlocal view
+            if action == "files":
+                return dict(files=files())
+            if action == "symbols":
+                index = symbols(data["path"], browse(data["path"]))
+                if not data.get("bindings"):
+                    index.pop("refs", None)
+                    index.pop("scopes", None)
+                return index
+            if action == "browse":
+                return dict(items=browse(data["path"]))
+            with lock:
+                state = session.state
+                if action == "watch":
+                    since = data["since"]
+                    lock.wait_for(lambda: event["version"] != since or chat.closed, timeout=15)
+                    update = event.copy()
+                    if event.get("chatVersion", 0) > since:
+                        update["chat"] = chat.snapshot()
+                    return update
+                if action == "chat":
+                    return chat.exchange(data, self.connection)
+                if action == "ask":
+                    def capture():
+                        if data["revision"] != state["revision"] or data["status"] != state["status"]:
+                            raise ValueError("调试现场已改变，请确认后重新发送")
+                        current = view_at(state, data["view"]) if data.get("view") else view
+                        return context(state, current, recent, interactions)
+                    return chat.ask(data, capture)
+                if action == "cancelQuestion":
+                    chat.finish(data["id"], None)
+                    chat_changed()
+                    return dict(ok=True)
+                if action == "navigate":
+                    target = destination(state, view, data)
+                    publish(target)
+                    return target
+                if action == "view":
+                    view = view_at(state, data)
+                    if event["navigation"] and view.get("navigation") == event["navigation"]["id"]:
+                        event["navigation"] = None
+                    spot = {k: view[k] for k in ("file", "line", "frame", "revision")}
+                    if not recent or spot != recent[-1]:
+                        recent[:] = recent[-4:] + [spot]
+                    return dict(ok=True)
+                if action == "context":
+                    return context(state, view_at(state, data), recent, interactions)
+                frames = state["frames"]
+                result = session.act(data)
+                if action in ("expand", "definition"):
+                    return dict(result=result)
+                if action in ("start", "restart"):
+                    recent.clear()
+                    interactions.clear()
+                if action in ("eval", "set"):
+                    kind = "last_evaluation" if action == "eval" else "last_edit"
+                    interactions[kind] = interaction(action, frames[data["frame"]], data, result, state["revision"])
+                if action == "shutdown":
+                    event["closed"] = chat.closed = True
+                    lock.notify_all()
+                if (action in control or action in ("eval", "bp")) and not data.get("browser"):
+                    publish()
+                return dict(state, result=result, route=route, change=event["change"])
+
         def do_POST(self):
-            if (self.headers.get("Host") != host or self.path != prefix + "api"
+            endpoint = self.path.removeprefix(prefix)
+            if (self.headers.get("Host") != host or not self.path.startswith(prefix)
+                    or endpoint not in ("api", "navigate", "inspect", "control", "chat")
                     or self.headers.get("Origin", origin) != origin
                     or self.headers.get_content_type() != "application/json"):
                 return self.send_error(403)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 16384:
+                if not 0 < size <= 65536:
                     raise ValueError()
                 data = json.loads(self.rfile.read(size))
-                action = data["action"]
+                action = endpoint if endpoint in ("navigate", "chat") else data["action"]
+                if (not isinstance(action, str) or not isinstance(data, dict)
+                        or endpoint == "inspect" and action not in inspect
+                        or endpoint == "control" and action not in control):
+                    raise ValueError()
             except (ValueError, KeyError, TypeError):
                 return self.send_error(400)
-            with lock:
-                try:
-                    if action == "browse":
-                        response = dict(items=browse(data["path"]))
-                    else:
-                        result = session.act(data)
-                        response = (dict(result=result) if action == "expand"
-                                    else dict(session.state, result=result))
-                except (OSError, EOFError, ValueError, RuntimeError, SyntaxError,
-                        KeyError, IndexError, TypeError) as exc:
-                    response = dict(session.state, error=str(exc))
-                body = json.dumps(response).encode()
+            try:
+                response = self.dispatch(action, data)
+                # Keep agent replies small. The web app uses /api for rendering.
+                if endpoint in ("control", "inspect") and "frames" in response:
+                    if action == "locals":
+                        response["result"] = response["frames"][data["frame"]]
+                    if action == "setBreakpoints":
+                        response["result"] = response["bp"]
+                    response = {k: response[k] for k in ("status", "revision", "result")}
+            except (OSError, EOFError, ValueError, RuntimeError, SyntaxError,
+                    KeyError, IndexError, TypeError, AttributeError) as exc:
+                if endpoint != "api" or action in ("files", "symbols", "browse", "view", "context",
+                                                      "expand", "definition", "navigate", "watch",
+                                                      "chat", "ask", "cancelQuestion"):
+                    response = dict(error=str(exc))
+                else:
+                    with lock:
+                        response = dict(session.state, error=str(exc), route=route, change=event["change"])
+            body = json.dumps(response).encode()
             self.reply(body, "application/json")
-            if action == "shutdown":
+            if action == "shutdown" and "error" not in response:
                 self.server.shutdown()
 
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
@@ -115,6 +235,7 @@ def serve(session, port):
         session.start()
         session.poll(0.5)
         print(origin + prefix, flush=True)
+        print("Context " + origin + reader, flush=True)
         server.serve_forever()
 
 
@@ -123,6 +244,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--port", type=int, default=0, help="HTTP port on 127.0.0.1 (default: automatic)")
     mode.add_argument("--record", type=Path, metavar="FILE", help="save a replay (.html or .json)")
+    parser.add_argument("--route", type=Path, help="annotated breakpoints from a JSON file")
     parser.add_argument("-b", "--break-at", action="append", default=[], metavar="FILE:LINE",
                         help="pause here instead of at entry (repeatable)")
     parser.add_argument("-m", action="store_true", help="run a module instead of a script")
@@ -154,7 +276,10 @@ def main():
             if not script.is_file():
                 parser.error("请指定项目中的脚本文件")
             launch["program"] = str(script)
+        route = read_route(args.route) if args.route else []
         points = {}
+        for stop in route:
+            points.setdefault(stop["file"], []).append(stop["line"])
         for spec in args.break_at:
             name, _, line = spec.rpartition(":")
             if not name or not line.isdecimal() or not name.endswith(".py"):
@@ -166,9 +291,9 @@ def main():
         session = Session(launch, points, recording=bool(args.record))
         try:
             if args.record:
-                return record(session, args.record)
+                return record(session, args.record, route)
             else:
-                serve(session, args.port)
+                serve(session, args.port, route)
         finally:
             session.close()
     except (OSError, EOFError, ValueError, RuntimeError, SyntaxError) as exc:

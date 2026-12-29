@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
 <title>Python 单步调试</title>
 <style>
 *{box-sizing:border-box}
@@ -16,7 +16,7 @@ button{display:inline-flex;align-items:center;justify-content:center;gap:7px;bac
 button:hover:enabled{background:#e7f0f2}
 button:disabled{opacity:.44;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid #119fd3;outline-offset:-2px}
-svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg:not(.chart){width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 header,.row,.controls,.status,.playback,.pair{display:flex;align-items:center;gap:10px}
 header{padding:6px 3px;gap:10px}
 .logo{width:26px;height:26px;background:#006c5b;color:white;display:grid;place-items:center;border-radius:6px}
@@ -121,7 +121,9 @@ body.replay #variables b{text-decoration:none}
 .children table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
 .children td,.children th{padding:4px 2px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .children th{font-weight:400;color:var(--muted);background:#f1f5f6}
-.children td{border:1px solid var(--line)}
+.children td{border:1px solid var(--line);cursor:pointer}
+.children td:hover,.children td.selected,.object .leaf:hover,.object .leaf.selected{background:var(--tint)}
+.object .leaf{cursor:pointer}
 #exception{background:#fff1ec;color:#982918;border-bottom:1px solid #edbeb3;padding:6px 10px;overflow-wrap:anywhere;max-height:12vh;overflow:auto}
 #elapsed{font:12px var(--mono);color:var(--muted)}
 #files .row,#breaks .row,.stack{white-space:normal;overflow-wrap:anywhere;text-align:left}
@@ -135,6 +137,90 @@ body.replay #variables b{text-decoration:none}
 #keyHelp form{text-align:right;margin-top:8px}
 #keyHelp p{margin-top:10px}
 @media(max-width:620px){header{flex-wrap:wrap;gap:6px}}
+#find,#copy{font-size:13px;padding:4px 7px;border:1px solid var(--line);background:white;color:var(--teal)}
+#prev,#nextFile{font-size:17px;padding:0 4px}
+.line.visiting{background:#254854;box-shadow:inset 3px 0 #55d4b1}
+.line.guided{background:#393758;box-shadow:inset 3px 0 #b6a4ff}
+.line.guided.active{background:linear-gradient(90deg,#51432a 5em,#393758 11em)}
+.line.guided.inspect{background:linear-gradient(90deg,#2a455a 5em,#393758 11em)}
+.line.guided .codeText{color:#f3efff}
+.line.guided button{color:#d6ccff}
+.symbol:hover{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+#picker{width:min(560px,94vw);padding:12px;border:0;border-radius:10px;color:var(--ink)}
+#picker::backdrop{background:#10212c80}
+#picker header{padding:0 0 8px}
+#query{border:1px solid #b4cace;border-radius:5px;font:inherit;padding:7px;cursor:text}
+#matches{max-height:48vh;overflow:auto}
+#matches button,#stops button{white-space:normal;overflow-wrap:anywhere;text-align:left}
+#stops button{display:block;font:inherit;padding:6px}
+#stops small{display:block;font:11px var(--mono);margin-top:3px}
+#companion{font-size:13px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+#companion::before{content:"";width:7px;height:7px;border-radius:50%;background:#99aab3}
+#companion[data-state=ready]{color:var(--teal);border-color:#abd9ce}
+#companion[data-state=ready]::before{background:#0b987e}
+#companion[data-state=pending]::before,#companion[data-state=retry]::before{background:#de972f}
+#companion[aria-expanded=true]{background:var(--tint)}
+#conversation{border-top:1px solid var(--line);padding:5px 10px;font-size:13px}
+#conversation .chatBar,#askForm{display:flex;align-items:center;gap:7px}
+#chatPlace{color:var(--muted);flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font:12px var(--mono)}
+#thread{max-height:clamp(80px,18vh,260px);overflow:auto;overscroll-behavior:contain}
+#thread .message{display:flex;gap:10px;padding:5px 0;margin:0;color:var(--ink);font:13px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+#thread .message>strong{flex:none;width:42px;color:var(--teal)}
+#thread .user{background:#f5f8fa}
+#thread .user strong{color:var(--muted)}
+#thread .message>div{min-width:0;overflow-wrap:anywhere}
+#thread button{color:var(--teal);font:12px var(--mono);padding:1px 4px;white-space:normal;text-align:left;text-decoration:underline}
+#thread .user>div{white-space:pre-wrap}
+#thread p,#thread h4{margin:0 0 4px;color:inherit;font:inherit}
+#thread h4{font-weight:bold}
+#thread ul,#thread ol,#thread blockquote{margin:3px 0;padding-left:20px}
+#thread blockquote{border-left:3px solid #71aa9d;color:var(--muted)}
+#thread code,#thread pre{font:12px/1.55 var(--mono);background:#edf3f6;border-radius:4px;padding:1px 4px}
+#thread pre{white-space:pre-wrap;padding:7px 10px;margin:4px 0}
+#thread table{border-collapse:collapse;font-size:12px;margin:4px 0}
+#thread th,#thread td{border:1px solid var(--line);text-align:left;padding:3px 9px}
+#thread th{background:#edf5f5}
+#thread:has(.flow){max-height:30vh}
+.flow{position:relative}
+#thread figure{margin:5px 0;border:1px solid #d9e4e8;background:#fbfdfd;border-radius:7px;padding:4px 78px 4px 5px}
+#thread .message>div:has(figure){flex:1}
+.flow svg{display:block;max-width:100%;width:100%;height:auto;max-height:22vh;font:14px "Segoe UI","Microsoft YaHei",sans-serif;text-anchor:middle;fill:var(--ink)}
+.flow .sourceRef{font:12px var(--mono);text-decoration:underline;fill:#006f60}
+.flow .edgeLabel{font-size:12px;paint-order:stroke;stroke:white;stroke-width:5px}
+.flow g[role]{cursor:pointer;outline:none}
+.flow g[role]:is(:hover,:focus) rect{stroke:#007562;stroke-width:2;fill:#cfeee5}
+.flow button{position:absolute;right:7px;top:6px;background:white;color:var(--teal)}
+.flow.full{border:0;border-radius:10px;padding:42px 12px 10px;width:94vw;height:90vh}
+.flow.full::backdrop{background:#10212c88}
+.flow.full>div{height:100%;overflow:auto}
+.flow.full svg{height:100%;max-height:none}
+.flow.full button+button{right:114px}
+.flow.full.actual svg{width:var(--chart-width);max-width:none;height:auto}
+#chatStatus{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#chatCancel{color:#a34339}
+#askForm{padding-top:4px}
+#question{resize:none;flex:1;min-width:0;padding:6px 9px;border:1px solid #bed1d5;font:inherit;line-height:1.5;border-radius:6px}
+#question:focus{outline:2px solid var(--teal);outline-offset:-1px}
+#sendQuestion{background:var(--teal);color:white;padding:7px 18px}
+@media(max-width:920px){main>header{flex-wrap:wrap;gap:5px}#conversation .chatBar{flex-wrap:wrap}}
+.codeText .echo{background:#94d9ee29;border-radius:2px}
+.symbol.related{background:#2b5864;border-radius:2px;outline:1px solid #427582}
+.float{position:fixed;z-index:5;max-width:min(420px,96vw);border:1px solid #4b6578;border-radius:8px;background:#223745;color:#f2f9ff;padding:5px;box-shadow:0 5px 20px #06152a40;font-size:13px}
+.float button{font:inherit;color:#9cebd7;padding:4px 7px}
+.float button:hover:enabled{background:#374f60}
+#peek{max-height:min(48vh,360px);overflow:auto;overscroll-behavior:contain;--line:#415564;--tint:#304959;--muted:#bccdd7;--teal:#9cebd7}
+#peek .head,#peek>.object>:first-child{display:flex;align-items:center;gap:9px;padding:4px 7px;font:13px/1.5 var(--mono);color:#b3eddf;overflow-wrap:anywhere}
+#peek .head span,#peek>.object>:first-child small{font:inherit;color:#edf5fa}
+#peek>.object>.leaf{cursor:default;background:none}
+#peek>.object>summary{list-style:none;border-radius:4px}
+#peek>.object>summary::-webkit-details-marker{display:none}
+#peek>.object>summary::after{content:"";margin-left:auto;border:5px solid transparent;border-bottom:0;border-top-color:#b3eddf}
+#peek>.object[open]>summary::after{transform:rotate(180deg)}
+#peek .object[open]>summary,#peek .children th{background:#2b4454}
+#peek .children{min-width:min(260px,85vw);padding:3px 5px;margin:3px 0;border:0}
+#peek .children .children{min-width:0;padding-left:6px;border-left:1px solid var(--line)}
+#peek .children input{color:#edf5fa;background:#172b39;border-color:var(--line)}
+#peek>.define{font-size:12px;padding:3px 7px}
 </style>
 </head>
 <body class="live">
@@ -143,9 +229,26 @@ body.replay #variables b{text-decoration:none}
   <div class="logo"><svg viewBox="0 0 32 32"><path d="M6 6h18M6 16h6M6 26h18"/><circle cx="21" cy="16" r="5" fill="#b3f6d3" stroke="none"/></svg></div>
   <h1>Python 单步调试 · <span id="mode">实时</span></h1>
   <div class="meta"><span id="versions"></span><span id="elapsed"></span></div>
+  <button id="companion" class="online" aria-controls="conversation" aria-expanded="false" title="展开或收起陪伴调试">Agent · 未连接</button>
+  <button id="find" title="快速打开文件或跳到指定行 (Ctrl+P)">查找文件</button>
+  <button id="copy" title="复制当前源码片段、调用栈和变量摘要">复制现场</button>
   <button id="keys" type="button" aria-label="快捷键帮助">快捷键 ?</button>
+  <dialog id="picker" aria-label="代码导航">
+    <header><input id="query" autocomplete="off" placeholder="文件名或路径，可追加 :行号" aria-label="筛选结果"><button id="dismiss">关闭</button></header>
+    <div id="matches"></div>
+  </dialog>
+  <div class="float" id="peek" hidden></div>
+  <div class="float online" id="actions" hidden role="toolbar" aria-label="选区提问">
+    <button>解释代码</button><button>追踪来源</button><button>绘制流程图</button><button>提问</button>
+  </div>
   <dialog id="keyHelp" aria-labelledby="keyTitle">
     <h2 id="keyTitle">键盘快捷键</h2>
+    <div>同词高亮与变量摘要<kbd>悬停</kbd></div>
+    <div>高亮同一作用域中的引用<kbd>单击变量</kbd></div>
+    <div class="online">快速提问<kbd>选中源码</kbd></div>
+    <div>跳到定义<kbd>Ctrl / ⌘ + 点击</kbd></div>
+    <div>浏览后退 / 前进<kbd>Alt + ← / →</kbd></div>
+    <div>查找文件<kbd>Ctrl / ⌘ + P</kbd></div>
     <div>继续<kbd>1 · F5</kbd></div>
     <div>单步进入<kbd>2 · F11</kbd></div>
     <div>单步跳过<kbd>3 · F10</kbd></div>
@@ -179,11 +282,14 @@ body.replay #variables b{text-decoration:none}
   <div class="layout">
     <aside id="project" tabindex="0" aria-label="项目文件和断点">
       <div class="row folder"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></svg><span id="folder"></span></div>
+      <details id="route" open hidden><summary>学习路线</summary><div id="stops"></div></details>
       <details open><summary>项目文件</summary><div id="files"></div></details>
       <details open class="group"><summary>断点</summary><div id="breaks"></div></details>
     </aside>
     <section class="editor" aria-label="源码">
       <div class="status">
+        <button id="prev" title="浏览后退 (Alt+←)" disabled>←</button>
+        <button id="nextFile" title="浏览前进 (Alt+→)" disabled>→</button>
         <span id="location"></span><button id="where" aria-live="polite" title="定位到当前执行行"></button>
         <div id="typeTools" role="group" aria-label="源码显示">
           <button id="smaller" aria-label="缩小源码字号" title="缩小源码字号">A−</button>
@@ -199,6 +305,19 @@ body.replay #variables b{text-decoration:none}
       <details open class="group"><summary>变量</summary><div id="variables"></div></details>
     </aside>
   </div>
+  <section id="conversation" class="online" aria-label="陪伴调试" hidden>
+    <div class="chatBar">
+      <strong>陪伴调试</strong><span id="chatPlace"></span>
+      <span id="chatStatus" role="status">请让 Agent 进入陪伴调试模式</span>
+      <button id="chatCancel" hidden>撤回问题</button>
+      <button id="chatHide">收起</button>
+    </div>
+    <div id="thread" role="log" tabindex="0" aria-label="对话记录"></div>
+    <form id="askForm">
+      <textarea id="question" rows="2" aria-label="向 Agent 提问" placeholder="输入问题，Enter 发送，Shift + Enter 换行" maxlength="2000" autocomplete="off"></textarea>
+      <button id="sendQuestion" disabled>发送</button>
+    </form>
+  </section>
   <section id="console" class="online">
     <form id="evaluate">
       <label for="expr" id="context">表达式</label>
@@ -242,6 +361,7 @@ function displayCode(px,wrap){
   if(anchor)codePane.scrollTop+=anchor.getBoundingClientRect().top-top;
   if(wrap)codePane.scrollLeft=0;
   updateFontButtons();
+  if(displayed)syncView();
   try{localStorage.setItem("python-web-debug.view",JSON.stringify({px,wrap}))}catch{}
 }
 const wrapping=()=>codePane.classList.contains("wrap");
@@ -271,12 +391,20 @@ function escapeHTML(s) {
   return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
 }
 function color(line) {
-  return escapeHTML(line).replace(/#.*|f?"[^"]*"|f?'[^']*'|\b(?:import|from|def|if|for|in|return|class|with|try|as|finally)\b|\b\d+\.?\d*|\b\w+(?=\()/g,
-    token => {
-      const cls = token[0]==="#" ? "comment" : /["']/.test(token) ? "str" :
-        /^\d/.test(token) ? "digit" : /^(import|from|def|if|for|in|return|class|with|try|as|finally)$/.test(token) ? "kw" : "fn";
-      return '<span class="'+cls+'">'+token+'</span>';
-    });
+  let html="",end=0;
+  for(const m of line.matchAll(/#.*|f?"[^"]*"|f?'[^']*'|\b\d+\.?\d*|[\p{ID_Start}_][\p{ID_Continue}]*/gu)){
+    const token=m[0],col=m.index;
+    html+=escapeHTML(line.slice(end,col));
+    end=col+token.length;
+    const cls=token[0]==="#"?"comment":/["']/.test(token)?"str":/^\d/.test(token)?"digit":
+      /^(import|from|def|if|for|in|return|class|with|try|as|finally)$/.test(token)?"kw":"";
+    if(cls==="comment"){
+      const words=token.split(/([\p{ID_Continue}]+)/u);
+      html+='<span class="comment">'+words.map((s,i)=>i%2?'<span class="word">'+s+'</span>':escapeHTML(s)).join("")+'</span>';
+    }else if(cls)html+='<span class="'+cls+'">'+escapeHTML(token)+'</span>';
+    else html+='<span class="symbol'+(line[end]==="("?" fn":"")+'" data-col="'+col+'">'+token+'</span>';
+  }
+  return html+escapeHTML(line.slice(end));
 }
 function row(parent, label, action, selected=false, info="") {
   const b=document.createElement("button");
@@ -297,12 +425,29 @@ async function browse(path) {
   if(!res.items)throw Error(res.error||"读取失败");
   return res.items;
 }
-let navigation=0;
-async function showFile(path,n,index){
+let navigation=0,viewLine=0;
+const previous=[],upcoming=[];
+function place(){
+  return {file,line:viewLine,frame,top:codePane.scrollTop,left:codePane.scrollLeft,revision:state.revision};
+}
+function resetNavigation(){
+  previous.length=upcoming.length=0;
+  indexCache.clear();paths=null;viewLine=0;
+}
+function travel(from,to){
+  if(!from.length||busy)return;
+  const dest=from.pop();
+  to.push(place());
+  showFile(dest.file,dest.line,dest.revision===state.revision?dest.frame:undefined,dest);
+}
+$("prev").onclick=()=>travel(previous,upcoming);
+$("nextFile").onclick=()=>travel(upcoming,previous);
+async function showFile(path,n,index,restore,guide){
   const ticket=++navigation, revision=state.revision;
   try{
     const target=state.frames[index];
     const lines=opened.get(path)??await browse(path);
+    if(guide&&guide.highlight[1]>lines.length)throw Error("引用行已超出文件范围");
     if(ticket!==navigation||revision!==state.revision)return;
     if(target&&!target.vars){
       const reply=await request({action:"locals",revision,frame:index});
@@ -310,13 +455,23 @@ async function showFile(path,n,index){
       if(reply.error)throw Error(reply.error);
       state.frames[index]=reply.frames[index];
     }
+    if(!restore&&file){
+      previous.push(place());
+      if(previous.length>100)previous.shift();
+      upcoming.length=0;
+    }
     opened.set(path,lines);
-    if(target){frame=index;editor()}
-    file=path;
+    if(target&&frame!==index){frame=index;editor()}
+    file=path;viewLine=Math.min(n||1,lines.length)||1;
+    if(codePane.contains(getSelection().anchorNode))getSelection().removeAllRanges();
+    guided=guide;
+    attention={type:guide?"navigation":target?"frame":n?"line":"file"};
     render();
-    codePane.scrollLeft=0;
-    if(n)codePane.firstElementChild.children[n-1]?.scrollIntoView({block:"center"});
+    codePane.scrollLeft=restore?.left||0;
+    if(restore)codePane.scrollTop=restore.top;
+    else if(n)codePane.firstElementChild.children[viewLine-1]?.scrollIntoView({block:"center"});
     else codePane.scrollTop=0;
+    syncView();
   }catch(err){if(ticket===navigation)$("hint").textContent=String(err)}
 }
 function selectFrame(i){
@@ -343,11 +498,13 @@ function refreshTree(){
   $("files").replaceChildren();
   tree("",entries);
 }
-// Keep the code DOM intact when stepping within the same file.
+// Update only the decorated lines. Avoid scanning a large source file on each step.
+let executionLine,visitingLine,pointButtons=[];
 function drawCode(selected,follow){
   const content=$("code").firstElementChild;
   if(displayed!==file){
     displayed=file;
+    if(file.endsWith(".py")&&!indexCache.has(file))symbols(file).catch(()=>{});
     content.replaceChildren();
     (opened.get(file)||[]).forEach((source,i)=>{
       const line=document.createElement("div");
@@ -360,18 +517,28 @@ function drawCode(selected,follow){
       const text=document.createElement("code");
       text.className="codeText";
       text.innerHTML=color(source);
-      text.onclick=()=>{if(!window.getSelection().toString())gutter.focus({preventScroll:true})};
+      text.onclick=e=>{
+        if(window.getSelection().toString())return;
+        hideReading();
+        gutter.focus({preventScroll:true});
+        viewLine=i+1;guided=null;markView();
+        focusOn(e.target.classList.contains("symbol")?{type:"symbol",name:e.target.textContent}:{type:"line"});
+        if(!e.target.classList.contains("symbol"))return echoText(tokenText(e.target));
+        if(e.ctrlKey||e.metaKey)jump(e.target);
+        else highlightName(e.target);
+      };
       line.append(gutter,text);
       content.append(line);
     });
   }
-  for(const el of content.querySelectorAll("[aria-pressed=true]"))el.setAttribute("aria-pressed",false);
-  for(const no of state.bp[file]||[])content.children[no-1]?.firstChild.setAttribute("aria-pressed",true);
-  content.querySelector(".active,.inspect")?.classList.remove("active","inspect");
-  const line=selected?.file===file && content.children[selected.line-1];
-  if(line){
-    line.classList.add(frame?"inspect":"active");
-    if(follow)line.scrollIntoView({block:"nearest"});
+  for(const el of pointButtons)el.setAttribute("aria-pressed",false);
+  pointButtons=(state.bp[file]||[]).map(n=>content.children[n-1]?.firstChild).filter(Boolean);
+  for(const el of pointButtons)el.setAttribute("aria-pressed",true);
+  executionLine?.classList.remove("active","inspect");
+  executionLine=selected?.file===file?content.children[selected.line-1]:null;
+  if(executionLine){
+    executionLine.classList.add(frame?"inspect":"active");
+    if(follow)executionLine.scrollIntoView({block:"nearest"});
   }
 }
 
@@ -382,18 +549,23 @@ function add(parent,tag,label=""){
   parent.append(el);
   return el;
 }
-function variable(parent,name,text,path){
-  const expandable=path&&!offline;
+function variable(parent,name,text,path,labelPath=name,canExpand=true){
+  const expandable=canExpand&&!offline;
   const box=add(parent,expandable?"details":"div");
   box.className="object";
   const label=add(box,expandable?"summary":"div",name+" ");
   if(!expandable)label.className="leaf";
   add(label,"small",text);
+  if(offline)return;
+  box.dataset.name=labelPath;
+  const ref={name:labelPath,path};
+  label.onclick=()=>focusOn({type:"variable",...ref},label);
   if(!expandable)return;
   const content=add(box,"div");
   content.className="children";
   const revision=state.revision, index=frame;
   async function load(offset=0,start=[]){
+    delete box.start;
     content.textContent="正在读取…";
     try{
       const reply=await request({action:"expand",frame:index,revision,path,offset,start});
@@ -401,10 +573,13 @@ function variable(parent,name,text,path){
       if(reply.error)throw Error(reply.error);
       const data=reply.result;
       content.replaceChildren();
-      if(data.rows)return matrix(content,data,load);
+      if(data.rows)return matrix(content,data,load,ref);
       if(data.note)return add(content,"small",data.note);
       if(!data.total)return add(content,"small","无可展开的字段");
-      data.items.forEach(([key,v,more],i)=>variable(content,key,v,more?[...path,offset+i]:null));
+      data.items.forEach(([key,v,more],i)=>{
+        const child=labelPath+(/^\d+$/.test(key)?"["+key+"]":"."+key);
+        variable(content,key,v,[...path,offset+i],child,more);
+      });
       if(offset)add(content,"button","上一页").onclick=()=>load(offset-20);
       if(offset+data.items.length<data.total)add(content,"button","下一页").onclick=()=>load(offset+20);
     }catch(error){
@@ -412,9 +587,17 @@ function variable(parent,name,text,path){
       add(content,"button","重试").onclick=()=>load();
     }
   }
-  box.ontoggle=()=>{if(box.open&&!content.hasChildNodes())load()};
+  box.ontoggle=()=>{
+    if(box.open&&!content.hasChildNodes())load();
+    syncView();
+  };
 }
-function matrix(parent,{start,rows},load){
+function matrix(parent,{start,rows},load,ref){
+  parent.parentElement.start=start;
+  syncView();
+  const slice={type:"tensor",...ref,start};
+  if(attention.name===ref.name)focusOn(slice);
+
   if(!start.length)return add(parent,"div",rows[0][0]);
   const form=add(parent,"form");
   const input=add(form,"input");
@@ -425,7 +608,9 @@ function matrix(parent,{start,rows},load){
   form.onsubmit=e=>{
     e.preventDefault();
     const coords=input.value.split(",").map(s=>s.trim());
-    if(coords.length===start.length&&coords.every(x=>/^\d+$/.test(x)))load(0,coords.map(Number));
+    if(coords.length===start.length&&coords.every(x=>/^\d+$/.test(x))){
+      focusOn({type:"variable",...ref});load(0,coords.map(Number));
+    }
     else{input.setCustomValidity("请输入 "+start.length+" 个用逗号分隔的非负整数");input.reportValidity()}
   };
   input.oninput=()=>input.setCustomValidity("");
@@ -436,17 +621,417 @@ function matrix(parent,{start,rows},load){
   rows.forEach((row,i)=>{
     const tr=add(table,"tr");
     if(start.length>1)add(tr,"th",start.at(-2)+i);
-    row.forEach(value=>{
+    row.forEach((value,j)=>{
       const short=value.length>7&&Number.isFinite(Number(value))?Number(value).toPrecision(4):value;
-      add(tr,"td",short).title=value;
+      const cell=add(tr,"td",short);
+      cell.title=value;
+      cell.onclick=()=>{
+        const index=start.slice();
+        index[index.length-1]+=j;
+        if(index.length>1)index[index.length-2]+=i;
+        focusOn({...slice,index},cell);
+      };
     });
   });
 }
+function currentView(){
+  return {file,line:viewLine||state.frames[frame]?.line||1,frame,revision:state.revision};
+}
+let attention={type:"execution"},guided,marked=[],viewTimer,sending=false;
+function focusOn(info,element){
+  attention=info;
+  for(const root of [$("variables"),peek])root.querySelector(".selected")?.classList.remove("selected");
+  element?.classList.add("selected");
+  syncView();
+}
+// Binary search works with wrapped source lines. Never measure every line on scroll.
+function visibleLines(){
+  const rows=codePane.firstElementChild.children,rect=codePane.getBoundingClientRect();
+  function at(y){
+    let lo=0,hi=rows.length-1;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if(rows[mid].getBoundingClientRect().bottom<=y)lo=mid+1;
+      else hi=mid;
+    }
+    return lo+1;
+  }
+  return [at(rect.top),at(rect.bottom-1)];
+}
+function snapshot(){
+  const open=[...$("variables").querySelectorAll("details[open]"),...peek.querySelectorAll("details[open]")]
+    .filter(el=>el.getClientRects().length);
+  return {...currentView(),focus:attention,visible:visibleLines(),expanded:[...new Set(open.map(el=>el.dataset.name.slice(0,240)))].slice(0,40),
+          slices:Object.fromEntries(open.filter(el=>el.start).slice(0,20).map(el=>[el.dataset.name.slice(0,240),el.start])),
+          navigation:guided?.id,highlight:guided?.highlight};
+}
+function syncView(){
+  if(offline)return;
+  clearTimeout(viewTimer);
+  viewTimer=setTimeout(async()=>{
+    chatPlace();
+    if(!state.frames[frame]||!file)return;
+    if(sending||busy)return syncView();
+    sending=true;
+    try{await request({action:"view",...snapshot()})}catch{}
+    finally{sending=false}
+  },100);
+}
+codePane.addEventListener("scroll",syncView,{passive:true});
+// Keep already visible code in view if a new reply takes up more space.
+let paneHeight=0;
+new ResizeObserver(()=>{
+  const height=codePane.clientHeight;
+  if(height<paneHeight&&!$("conversation").hidden){
+    const top=codePane.getBoundingClientRect().top;
+    const rows=[visitingLine,executionLine].filter(Boolean).map(row=>row.getBoundingClientRect())
+      .filter(rect=>rect.top>=top&&rect.bottom<=top+paneHeight+1);
+    if(rows.length){
+      const needed=Math.max(...rows.map(r=>r.bottom))-top-height+4;
+      if(needed>0)codePane.scrollTop+=Math.min(needed,rows[0].top-top);
+    }
+  }
+  paneHeight=height;
+  syncView();
+}).observe(codePane);
+document.addEventListener("selectionchange",()=>{
+  const selection=getSelection();
+  $("actions").hidden=true;
+  if(!selection.rangeCount||selection.isCollapsed||!state.frames[frame])return;
+  const range=selection.getRangeAt(0);
+  const code=node=>(node.nodeType===1?node:node.parentElement)?.closest(".codeText");
+  const first=code(range.startContainer),last=code(range.endContainer);
+  if(!first||!last)return;
+  const a=+first.previousSibling.textContent,b=+last.previousSibling.textContent;
+  // Reconstruct from source to exclude line numbers and any text outside the editor.
+  const offset=(el,node,n)=>{
+    const r=document.createRange();
+    r.setStart(el,0);r.setEnd(node,n);
+    return r.toString().length;
+  };
+  const lines=opened.get(file);
+  const pieces=lines.slice(a-1,Math.min(b,a+100));
+  if(pieces.length===b-a+1)pieces[pieces.length-1]=pieces.at(-1).slice(0,offset(last,range.endContainer,range.endOffset));
+  pieces[0]=pieces[0].slice(offset(first,range.startContainer,range.startOffset));
+  viewLine=a;guided=null;markView();
+  const text=pieces.join("\n").slice(0,1200);
+  const symbol=a===b&&/^[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(text.trim());
+  hideReading();
+  if(a===b)echoText(text.trim());
+  focusOn({type:"selection",lines:[a,b],text,...(symbol?{name:text.trim()}:{})});
+  if(text.trim()&&!offline)floatAt($("actions"),range.getBoundingClientRect());
+});
+function markView(){
+  const selected=state.frames[frame];
+  const lines=codePane.firstElementChild;
+  visitingLine?.classList.remove("visiting");
+  visitingLine=null;
+  for(const row of marked)row.classList.remove("guided");
+  marked=[];
+  if(guided){
+    const [a,b]=guided.highlight;
+    for(let i=a;i<=b;i++){
+      const row=lines.children[i-1];
+      if(row){row.classList.add("guided");marked.push(row)}
+    }
+    $("hint").textContent="Agent 已定位到 "+file+" · 第 "+a+(a===b?"":"–"+b)+" 行，执行位置未变。";
+  }else if($("hint").textContent.startsWith("Agent 已定位"))$("hint").textContent="";
+  if(viewLine&&file&&(file!==selected?.file||viewLine!==selected?.line)){
+    visitingLine=lines.children[viewLine-1];
+    visitingLine?.classList.add("visiting");
+  }
+  $("prev").disabled=!previous.length;
+  $("nextFile").disabled=!upcoming.length;
+}
+const indexCache=new Map();
+let paths=null;
+async function projectFiles(){
+  if(offline)return entries;
+  if(!paths)paths=(await request({action:"files"})).files;
+  return paths||[];
+}
+async function symbols(path){
+  if(indexCache.has(path))return indexCache.get(path);
+  const data=offline?{imports:{},defs:opened.get(path).flatMap((line,i)=>{
+    const m=line.match(/^\s*(?:async\s+def|def|class)\s+(\w+)/);
+    return m?[[m[1],i+1,i+1]]:[];
+  })}:await request({action:"symbols",path,bindings:true});
+  if(data.error)throw Error(data.error);
+  indexCache.set(path,data);
+  return data;
+}
+async function staticHits(symbol,source,line){
+  const info=await symbols(source);
+  const [head,...rest]=symbol.split("."), leaf=rest.at(-1)||head;
+  const find=(index,path,name)=>index.defs
+    .filter(([q])=>q===name||q.endsWith("."+name))
+    .map(([q,n])=>({file:path,line:n,name:q}));
+  const local=find(info,source,leaf);
+  if(["self","cls"].includes(head)){
+    const scope=info.defs.filter(([,a,b])=>a<=line&&line<=b).at(-1)?.[0].split(".")[0];
+    const exact=local.filter(h=>h.name===scope+"."+leaf);
+    if(exact.length)return exact;
+  }
+  if(Object.hasOwn(info.imports,head)){
+    const parts=[info.imports[head],...rest].join(".").split(".");
+    const names=await projectFiles();
+    for(let i=parts.length;i>0;i--){
+      const mod=parts.slice(0,i).join("/"), name=parts.slice(i).join(".");
+      const hits=[];
+      for(const path of names.filter(p=>("/"+p).endsWith("/"+mod+".py")||("/"+p).endsWith("/"+mod+"/__init__.py"))){
+        if(name)hits.push(...find(await symbols(path),path,name));
+        else hits.push({file:path,line:1});
+      }
+      if(hits.length)return hits;
+    }
+  }
+  if(offline&&!local.length){
+    for(const path of entries)if(path!==source)local.push(...find(await symbols(path),path,leaf));
+  }
+  return local;
+}
+// Both online and recorded source use the same per-file AST index.
+const peek=$("peek"),actions=$("actions");
+let hoverTimer,echoTimer,anchorToken,related=[],echoes=[];
+function floatAt(el,rect){
+  el.hidden=false;
+  const x=Math.max(5,Math.min(rect.left,innerWidth-el.offsetWidth-6));
+  const y=rect.bottom+el.offsetHeight+10<innerHeight?rect.bottom+4:rect.top-el.offsetHeight-4;
+  el.style.left=x+"px";el.style.top=Math.max(4,y)+"px";
+}
+function closePeek(){
+  clearTimeout(hoverTimer);
+  if(peek.hidden)return;
+  const expanded=peek.querySelector("details[open]");
+  peek.hidden=true;
+  peek.replaceChildren();
+  anchorToken=null;
+  if(expanded)syncView();
+}
+function hideReading(){
+  closePeek();clearEcho();
+  actions.hidden=true;
+  for(const item of related)item.classList.remove("related");
+  related=[];
+}
+function binding(el){
+  const name=el.textContent,index=indexCache.get(file);
+  const line=+el.closest(".line").firstChild.textContent,col=Number(el.dataset.col);
+  const entries=index?.refs?.[name];
+  const match=Array.isArray(entries)&&entries.find(r=>r[0]===line&&r[1]===col);
+  const refs=match?entries.filter(r=>r[2]===match[2]):[];
+  const scope=match?index.scopes[match[2]]:index?.scopes?.filter(([,a,b])=>a<=line&&line<=b).at(-1);
+  const f=state.frames[frame];
+  const live=scope&&f?.file===file&&scope[0]===f.name&&scope[1]<=f.line&&f.line<=scope[2];
+  const defs=refs.filter(r=>r[3]!=="read"&&r[0]<=line&&
+    (r[0]!==line||r[3]==="param"||match[3]==="write"));
+  return {name,line,col,refs,defs,live,locals:live&&match?f:null};
+}
+function highlightName(el){
+  for(const [line,col] of binding(el).refs){
+    const row=codePane.firstElementChild.children[line-1];
+    const span=row?.querySelector('.symbol[data-col="'+col+'"]');
+    if(span&&span.textContent===el.textContent){span.classList.add("related");related.push(span)}
+  }
+}
+async function jump(el){
+  const ticket=++navigation,here=currentView();
+  try{
+    await symbols(file);
+    if(ticket!==navigation||!el.isConnected)return;
+    const {name,line,col,defs,live}=binding(el);
+    const symbol=opened.get(file)[line-1].slice(0,col+name.length).match(/[\p{ID_Continue}.]+$/u)?.[0]||name;
+    const candidates=[...new Set(defs.map(r=>r[0]))].sort((a,b)=>b-a);
+    let hit;
+    if(!offline&&live&&(!defs.length||el.classList.contains("fn"))){
+      hit=(await request({action:"definition",...here,line,symbol})).result;
+    }
+    const hits=hit?[hit]:candidates.length?candidates.map(n=>({file,line:n,name})):await staticHits(symbol,file,line);
+    if(ticket!==navigation)return;
+    if(hits.length===1)return showFile(hits[0].file,hits[0].line);
+    if(hits.length)return pick(hits);
+    $("hint").textContent="未找到项目内定义 · "+symbol;
+  }catch(err){$("hint").textContent=String(err)}
+}
+function quickAsk(prompt=""){
+  hideReading();
+  if($("conversation").hidden)toggleChat();
+  chatPlace();question.focus();
+  if(!prompt)return;
+  if(question.value.trim()){$("chatStatus").textContent="已保留现有草稿，请编辑后发送";return}
+  question.value=prompt;sendEnabled();
+  if(chatState==="ready"&&!posting)$("askForm").requestSubmit();
+}
+const prompts=["结合当前调试现场解释选中代码的作用和输入输出。",
+  "追踪选中内容的来源，标出关键赋值、调用位置和已知的形状变化。",
+  "请用 Mermaid 流程图讲解所选代码的数据流，在节点标出可跳转的项目文件和行号。",""];
+[...actions.children].forEach((btn,i)=>btn.onclick=()=>quickAsk(prompts[i]));
+actions.onmousedown=e=>e.preventDefault();
+// Match the visible tokens as text. Keep click-to-highlight scoped to Python bindings.
+const tokenSelector=".symbol,.word,.kw,.digit,.str";
+function tokenText(el){
+  if(!el.matches(tokenSelector))return "";
+  return el.classList.contains("str")?el.textContent.replace(/^f?["']|["']$/g,""):el.textContent;
+}
+function clearEcho(){
+  clearTimeout(echoTimer);
+  for(const el of echoes)el.classList.remove("echo");
+  echoes=[];
+}
+function echoText(word){
+  clearEcho();
+  if(!word)return;
+  const [first,last]=visibleLines(),rows=codePane.firstElementChild.children;
+  for(let i=first-1;i<last;i++){
+    for(const el of rows[i].querySelectorAll(tokenSelector)){
+      if(tokenText(el)===word){el.classList.add("echo");echoes.push(el)}
+    }
+  }
+}
+function showPeek(el){
+  if(!el.isConnected||busy||!getSelection().isCollapsed||!actions.hidden)return;
+  const {name,line,locals,defs}=binding(el);
+  const scalar=Object.hasOwn(locals?.vars||{},name);
+  const object=Object.hasOwn(locals?.objects||{},name);
+  const calls=indexCache.get(file)?.defs?.filter(([q])=>q.split(".").at(-1)===name);
+  const dest=defs.at(-1)?.[0]||(!defs.length&&calls?.length===1?calls[0][1]:null);
+  if(!scalar&&!object&&!dest)return;
+  anchorToken=el;
+  if(object){
+    variable(peek,name,locals.objects[name],[name]);
+    if(!offline)peek.firstChild.firstChild.addEventListener("click",()=>{
+      viewLine=line;guided=null;markView();
+    });
+  }else{
+    const head=add(peek,"div",name);
+    head.className="head";
+    if(scalar){
+      const type=locals.scalarTypes?.[name];
+      add(head,"span",(type?type+"  ·  ":"")+locals.vars[name]);
+    }
+  }
+  if(dest){
+    const button=add(peek,"button","转到定义");
+    button.className="define";
+    button.title=defs.length>1?"选择赋值位置":file+":"+dest;
+    button.onclick=()=>{hideReading();jump(el)};
+  }
+  floatAt(peek,el.getBoundingClientRect());
+}
+new ResizeObserver(()=>{
+  if(anchorToken?.isConnected)floatAt(peek,anchorToken.getBoundingClientRect());
+}).observe(peek);
+codePane.addEventListener("pointerover",e=>{
+  const el=e.target;
+  if(e.buttons||e.pointerType==="touch"||!el.matches(tokenSelector)||!getSelection().isCollapsed)return;
+  clearEcho();
+  echoTimer=setTimeout(()=>echoText(tokenText(el)),75);
+  if(!peek.hidden&&peek.querySelector("details[open]"))return;
+  closePeek();
+  if(el.classList.contains("symbol"))hoverTimer=setTimeout(()=>showPeek(el),350);
+});
+function leavePeek(){
+  clearTimeout(hoverTimer);
+  if(!peek.hidden&&!peek.querySelector("details[open]"))hoverTimer=setTimeout(closePeek,200);
+}
+codePane.addEventListener("pointerout",e=>{
+  if(e.target.matches(tokenSelector)){clearEcho();leavePeek()}
+});
+peek.onpointerenter=()=>clearTimeout(hoverTimer);
+peek.onpointerleave=leavePeek;
+codePane.addEventListener("scroll",()=>{closePeek();clearEcho();actions.hidden=true},{passive:true});
+document.addEventListener("pointerdown",e=>{
+  if(!e.target.closest(".float"))hideReading();
+});
+function pick(options){
+  const dialog=$("picker"),query=$("query");
+  query.value="";
+  query.placeholder=typeof options[0]==="string"?"文件名或路径，可追加 :行号":"选择定义";
+  let cursor=0;
+  function filter(){
+    const raw=query.value.trim().replaceAll("\\","/");
+    const suffix=raw.match(/:(\d+)$/),term=raw.replace(/:\d+$/,"").toLowerCase();
+    cursor=0;
+    $("matches").replaceChildren();
+    for(const option of options){
+      const dest=typeof option==="string"?{file:option,line:Number(suffix?.[1])||1}:option;
+      if(!dest.file.toLowerCase().includes(term))continue;
+      row("matches",dest.file,()=>{dialog.close();showFile(dest.file,dest.line)},!$("matches").childElementCount,
+          dest.name?dest.name+":"+dest.line:"");
+      if($("matches").childElementCount>=60)break;
+    }
+    if(!$("matches").childElementCount)$("matches").textContent="无匹配文件";
+    $("matches").scrollTop=0;
+  }
+  query.oninput=filter;
+  query.onkeydown=e=>{
+    if(e.isComposing)return;
+    const buttons=$("matches").children;
+    if(!buttons.length)return;
+    if(e.key==="Enter")return buttons[cursor].click();
+    if(!["ArrowDown","ArrowUp"].includes(e.key))return;
+    e.preventDefault();
+    buttons[cursor].classList.remove("selected");
+    cursor=(cursor+(e.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length;
+    buttons[cursor].classList.add("selected");
+    buttons[cursor].scrollIntoView({block:"nearest"});
+  };
+  filter();dialog.showModal();query.focus();
+}
+$("find").onclick=async()=>{
+  try{pick(await projectFiles())}catch(err){$("hint").textContent=String(err)}
+};
+$("dismiss").onclick=()=>$("picker").close();
+$("copy").onclick=async()=>{
+  const selected=state.frames[frame],here=currentView();
+  try{
+    let info;
+    if(offline){
+      const start=Math.max(1,here.line-3);
+      info={step:pos+1,execution:key(state.frames[0]),view:snapshot(),
+            stack:state.frames.map(key),frame,firstLine:start,source:opened.get(file).slice(start-1,here.line+3),
+            variables:{...selected.vars,...selected.objects},exception:state.frames[0].exception};
+    }else{
+      info=await request({action:"context",...snapshot()});
+      if(info.error)throw Error(info.error);
+    }
+    await navigator.clipboard.writeText(JSON.stringify(info,null,2));
+    $("hint").textContent="已复制现场，分享前请检查源码与变量。";
+  }catch(err){$("hint").textContent="复制失败 · "+err.message}
+};
+function drawRoute(){
+  $("route").hidden=!state.route?.length;
+  $("stops").replaceChildren();
+  (state.route||[]).forEach((stop,i)=>{
+    const current=state.frames[0]&&key(state.frames[0])===key(stop);
+    row("stops",(i+1)+". "+stop.note,()=>showFile(stop.file,stop.line),current,key(stop));
+  });
+}
+let variablesFor;
+function drawVariables(selected){
+  const id=selected&&!offline?state.revision+":"+frame:null;
+  if(id&&id===variablesFor)return;
+  variablesFor=id;
+  $("variables").replaceChildren();
+  if(selected?.variableError)add($("variables"),"small","无法读取变量 · "+selected.variableError);
+  for(const [name,v] of Object.entries(selected?.vars||{})) {
+    const div=document.createElement(offline?"div":"button");
+    if(!offline){
+      div.title="修改 "+name;
+      div.onclick=()=>{focusOn({type:"variable",name,path:[name]},div);editor(name,v)};
+    }
+    div.className="pair";
+    div.innerHTML="<span>"+escapeHTML(name)+"</span><b>"+escapeHTML(v)+"</b>";
+    $("variables").append(div);
+  }
+  for(const [name,text] of Object.entries(selected?.objects||{}))variable($("variables"),name,text,[name]);
+}
 function render(follow=false) {
+  hideReading();
   const {bp,frames,status,pid,output}=state;
   const selected=frames[frame];
   $("expr").disabled=$("run").disabled=!selected;
-  for(const id of ["frames","variables","breaks"]) $(id).replaceChildren();
+  for(const id of ["frames","breaks"]) $(id).replaceChildren();
   $("folder").textContent=state.label||"";
   if(displayed!==file)refreshTree();
   for(const name of Object.keys(bp)) {
@@ -456,18 +1041,7 @@ function render(follow=false) {
     }
   }
   frames.forEach((f,i)=>row("frames",f.name,()=>selectFrame(i),i===frame,key(f)).classList.add("stack"));
-  if(selected?.variableError)add($("variables"),"small","无法读取变量 · "+selected.variableError);
-  for(const [name,v] of Object.entries(selected?.vars||{})) {
-    const div=document.createElement(offline?"div":"button");
-    if(!offline){
-      div.title="修改 "+name;
-      div.onclick=()=>editor(name,v);
-    }
-    div.className="pair";
-    div.innerHTML="<span>"+escapeHTML(name)+"</span><b>"+escapeHTML(v)+"</b>";
-    $("variables").append(div);
-  }
-  for(const [name,text] of Object.entries(selected?.objects||{}))variable($("variables"),name,text,[name]);
+  drawVariables(selected);
   const error=frames[0]?.exception||state.exception;
   $("exception").hidden=!error;
   $("exception").textContent=error?"未捕获异常 · "+error:"";
@@ -476,6 +1050,7 @@ function render(follow=false) {
   $("where").textContent=(frame?"回到执行行":title)+(frames.length?" · "+key(frames[0]):"");
   $("where").disabled=!frames.length;
   drawCode(selected,follow);
+  drawRoute();$("copy").disabled=!selected;
   $("log").textContent=output||"暂无输出";
   $("log").scrollTop=$("log").scrollHeight;
   for(const id of ["into","over","out","continue"]) $(id).disabled=offline?!selected||pos>=trace.length-1:status!=="paused";
@@ -492,37 +1067,46 @@ function render(follow=false) {
   }else{
     $("hint").textContent=status==="paused"&&!selected?"当前帧在项目目录外，可继续运行或单步跳出。":"";
   }
+  markView();
+  if(selected)syncView();
+  else if(!offline)chatPlace();
 }
 
-async function request(data){
-  const res=await fetch("api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+async function request(data,timeout){
+  const signal=timeout&&AbortSignal.timeout?.(timeout);
+  const res=await fetch("api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal});
   if(!res.ok)throw Error("HTTP "+res.status);
   return res.json();
 }
 async function api(action,extra={}) {
   if(busy)return;
   if(offline)return replay(action,extra);
+  if(action==="shutdown")closing=true;
   if(action!=="state"||state.status!=="running")navigation++;
   busy=true;
   clearTimeout(timer);
   const started=performance.now();
   try {
     const prev=state;
-    state=await request({action,revision:prev.revision,...extra});
-    if(action==="shutdown"){
-      editor();render();
-      $("hint").textContent="服务已关闭，可以关闭此页。";
-      document.querySelectorAll(".shell button").forEach(b=>b.disabled=true);
-      return;
-    }
-    if(action==="start"||!entries.length){
+    state=await request({action,revision:prev.revision,browser:true,...extra});
+    if(action==="shutdown")return closedPage();
+    if(action==="start"||!entries.length||(prev.pid&&state.pid&&prev.pid!==state.pid)){
+      resetNavigation();
       folders.clear();opened.clear();displayed=null;
       entries=await browse("");
     }
-    const follow=state.frames.length && (prev.revision!==state.revision||!prev.frames.length)
-                 && !["eval","set"].includes(action);
+    const follow=state.frames.length && (prev.pause!==state.pause||!prev.frames.length);
+    // Agent evaluations refresh variables, but must not move the user's source view.
+    if(!follow&&state.frames[frame]&&prev.revision!==state.revision){
+      if(!state.frames[frame].vars){
+        const data=await request({action:"locals",revision:state.revision,frame});
+        if(!data.error)state.frames[frame]=data.frames[frame];
+      }
+      if(["tensor","variable"].includes(attention.type))attention={type:"line"};
+    }
     if(follow||!state.frames.length){
-      frame=0;
+      if(codePane.contains(getSelection().anchorNode))getSelection().removeAllRanges();
+      frame=0;viewLine=0;guided=null;attention={type:"execution"};
       file=state.frames[0]?.file||file;
       editor();
     }
@@ -531,6 +1115,9 @@ async function api(action,extra={}) {
       catch(e){state.error=String(e);file=""}
     }
     if(action==="set"&&!state.error)editor();
+    if(["eval","set"].includes(action)&&!state.error){
+      attention=action==="set"?{type:"edit",name:extra.name}:{type:"evaluation"};
+    }
     $("result").className=state.error?"bad":"";
     $("result").textContent=state.error||state.result||"";
     if(action==="state"&&prev.status==="running"&&state.status==="running"&&!state.error){
@@ -547,12 +1134,168 @@ async function api(action,extra={}) {
   }
 }
 
+// Chat uses the same sleeping listener as navigation. Keep drafts in this tab only.
+const question=$("question"),companion=$("companion"),thread=$("thread");
+let chatState="offline",chatPending,delivery,chatTimer,posting=false,unread=false;
+let lastTurn;
+function chatPlace(){
+  if($("conversation").hidden)return;
+  const spot=state.frames[frame]&&file?key(currentView())+" · 帧 "+frame:"";
+  $("chatPlace").textContent=spot+(spot&&attention.name?" · "+attention.name:"");
+}
+function sendEnabled(){
+  $("sendQuestion").disabled=posting||chatState!=="ready"||!question.value.trim();
+}
+function chatStatus(status,message){
+  if(status!=="pending")clearTimeout(chatTimer);
+  chatState=companion.dataset.state=status;
+  const label={ready:"可提问",pending:"待回复",offline:"未连接",retry:"重连中"};
+  companion.textContent="Agent · "+(unread?"新回复":label[status]);
+  $("chatStatus").textContent=message;
+  $("chatCancel").hidden=status!=="pending";
+  sendEnabled();
+}
+function toggleChat(){
+  const opening=$("conversation").hidden;
+  $("conversation").hidden=!opening;
+  companion.setAttribute("aria-expanded",opening);
+  if(opening){
+    unread=false;
+    chatStatus(chatState,$("chatStatus").textContent);
+    chatPlace();thread.scrollTop=thread.scrollHeight;question.focus();
+  }
+}
+companion.onclick=$("chatHide").onclick=toggleChat;
+function chatLine(who,text){
+  const row=add(thread,"div");
+  row.className="message";
+  add(row,"strong",who);
+  const body=add(row,"div",text);
+  if(who==="你"){row.classList.add("user");return body}
+  import("./answers.js").then(({renderAnswer})=>{
+    if(!body.isConnected)return;
+    renderAnswer(body,text,spot=>showFile(spot.file,spot.line,undefined,null,spot));
+    if(row===thread.lastElementChild)thread.scrollTop=thread.scrollHeight;
+  }).catch(()=>{body.textContent=text});
+}
+function updateChat({turns,status}){
+  if(delivery&&turns.some(t=>t.id===delivery.id)){
+    if(question.value.trim()===delivery.question)question.value="";
+    delivery=null;
+  }
+  const last=turns.at(-1);
+  if($("conversation").hidden&&last?.answer&&last.id===chatPending)unread=true;
+  chatPending=status==="pending"?last.id:null;
+  if(last?.id!==lastTurn?.id||last?.answer!==lastTurn?.answer){
+    lastTurn=last;
+    drawChat(turns);
+  }
+  const messages={ready:"发送时附带当前调试现场",offline:"请让 Agent 进入陪伴调试模式",pending:"等待 Agent 回答，可继续调试"};
+  chatStatus(status,messages[status]);
+  clearTimeout(chatTimer);
+  if(chatPending)chatTimer=setTimeout(()=>{
+    $("chatStatus").textContent="尚未收到回复，可让 Agent 重新连接取回问题";
+  },Math.max(0,last.sent*1000+90000-Date.now()));
+}
+function drawChat(turns){
+  const current=new Set(turns.map(t=>t.id));
+  for(const row of [...thread.children])if(!current.has(row.dataset.id))row.remove();
+  for(const turn of turns){
+    let row=[...thread.children].find(row=>row.dataset.id===turn.id);
+    if(!row){
+      const body=chatLine("你",turn.question);
+      if(turn.file)add(body,"button",key(turn)).onclick=()=>showFile(turn.file,turn.line);
+      row=body.parentElement;row.dataset.id=turn.id;
+    }
+    if(!row.dataset.done&&turn.answer!==undefined){
+      if(turn.answer){
+        chatLine("Agent",turn.answer);
+        thread.lastElementChild.dataset.id=turn.id;
+      }else add(row.lastElementChild,"small"," · 已撤回");
+      row.dataset.done="true";
+    }
+  }
+  thread.scrollTop=thread.scrollHeight;
+}
+question.oninput=sendEnabled;
+question.onkeydown=e=>{
+  if(e.isComposing||e.keyCode===229)return;
+  if(e.key==="Escape")toggleChat();
+  if(e.key==="Enter"&&!e.shiftKey){
+    e.preventDefault();
+    if(!e.repeat)$("sendQuestion").click();
+  }
+};
+$("askForm").onsubmit=async e=>{
+  e.preventDefault();
+  if($("sendQuestion").disabled)return;
+  if(busy){$("chatStatus").textContent="正在刷新调试现场，请稍后发送";return}
+  const text=question.value.trim();
+  if(delivery?.question!==text)delivery={id:crypto.randomUUID(),question:text};
+  const sent=delivery;
+  posting=true;sendEnabled();
+  try{
+    const reply=await request({action:"ask",...sent,revision:state.revision,status:state.status,
+                               view:state.frames[frame]&&file?snapshot():null},10000);
+    if(reply.error)throw Error(reply.error);
+    if(delivery===sent){
+      if(question.value.trim()===text)question.value="";
+      delivery=null;
+      if(chatState==="ready")chatStatus("pending","问题已发送");
+    }
+  }catch(err){
+    if(delivery===sent)$("chatStatus").textContent=err.message+" · 可重试";
+  }finally{posting=false;sendEnabled()}
+};
+$("chatCancel").onclick=async()=>{
+  try{
+    const reply=await request({action:"cancelQuestion",id:chatPending},10000);
+    if(reply.error)throw Error(reply.error);
+  }catch(err){$("chatStatus").textContent=err.message}
+};
+
+// One sleeping request. Only agent actions cause an update, never a step from this page.
+let closing=false;
+function closedPage(){
+  closing=true;
+  clearTimeout(timer);
+  state.status="stopped";state.frames=[];state.pid=null;
+  chatStatus("offline","服务已关闭");
+  frame=0;guided=null;editor();render();
+  $("hint").textContent="服务已关闭，可以关闭此页。";
+  document.querySelectorAll(".shell button").forEach(b=>b.disabled=true);
+}
+async function watch(){
+  let since=0,retry=1000;
+  while(!closing){
+    try{
+      const event=await request({action:"watch",since},23000);
+      retry=1000;
+      if(event.closed)return closedPage();
+      if(event.version===since)continue;
+      if(event.chat)updateChat(event.chat);
+      while(busy)await new Promise(resolve=>setTimeout(resolve,40));
+      if(closing)return;
+      if(event.change>state.change)await api("state");
+      const target=event.navigation;
+      if(target&&target.id>since&&target.revision===state.revision&&state.status==="paused")
+        await showFile(target.file,target.line,target.frame,null,target);
+      since=event.version;
+    }catch{
+      if(closing)return;
+      since=-1;
+      chatStatus("retry","正在重连调试服务，保留当前草稿");
+      await new Promise(resolve=>setTimeout(resolve,retry));
+      retry=Math.min(retry*2,15000);
+    }
+  }
+}
 function go(i){
   if(!trace.length)return;
   navigation++;
   pos=Math.max(0,Math.min(i,trace.length-1));
   state.frames=trace[pos];
-  frame=0;file=state.frames[0].file;
+  frame=0;viewLine=0;attention={type:"execution"};file=state.frames[0].file;
   render(true);
 }
 function replay(action,{file,line}){
@@ -581,7 +1324,10 @@ function loadRecording(d){
        &&Number.isInteger(f.line)&&f.line>0&&f.line<=d.sources[f.file].length
        &&f.vars&&strings(Object.values(f.vars))&&strings(Object.values(f.objects||{})))))throw Error("录制格式错误");
   trace=d.trace;
-  state={bp:Object.create(null),label:d.label,output:d.output,exitCode:d.exitCode};
+  state={bp:Object.create(null),label:d.label,output:d.output,exitCode:d.exitCode,route:d.route||[]};
+  resetNavigation();
+  for(const [name,index] of Object.entries(d.symbols||{}))indexCache.set(name,index);
+  for(const point of state.route)(state.bp[point.file]??=[]).push(point.line);
   entries=Object.keys(d.sources);
   opened.clear();displayed=null;
   for(const name of entries)opened.set(name,d.sources[name]);
@@ -619,16 +1365,26 @@ for(const id of new Set(shortcuts.values())){
 }
 $("keys").onclick=()=>$("keyHelp").showModal();
 document.addEventListener("keydown",e=>{
-  if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.altKey||e.metaKey||$("keyHelp").open)return;
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||document.querySelector("dialog[open]"))return;
+  if(e.key==="Escape")hideReading();
   if(e.key==="Escape" && e.target===$("expr")){
     if(editing)editor();
     $("expr").blur();
     return;
   }
   if(editing||!window.getSelection().isCollapsed)return;
-  const protectedArea='input,textarea,select,option,form,dialog,[contenteditable],[role="textbox"],[role="combobox"],[role="spinbutton"],[role="slider"],#console';
-  if(e.composedPath().some(el=>el.matches?.(protectedArea)))return;
+  const protectedArea='input,textarea,select,option,form,dialog,[contenteditable],[role="textbox"],[role="combobox"],[role="spinbutton"],[role="slider"],#console,#conversation,.float';
+  if(e.composedPath().some(el=>el instanceof Element&&el.matches(protectedArea)))return;
   const key=e.key;
+  if(e.ctrlKey||e.altKey||e.metaKey){
+    const search=(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&key.toLowerCase()==="p";
+    const travelKey=e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&["ArrowLeft","ArrowRight"].includes(key);
+    if(search||travelKey){
+      e.preventDefault();
+      if(!e.repeat)$(search?"find":key==="ArrowLeft"?"prev":"nextFile").click();
+    }
+    return;
+  }
   const id=shortcuts.get(e.shiftKey&&key!=="?"?"Shift+"+key:key);
   if(!id)return;
   e.preventDefault();
@@ -636,7 +1392,7 @@ document.addEventListener("keydown",e=>{
   if(id==="expr")return $("expr").focus();
   if(key==="F5"&&!offline&&["finished","stopped"].includes(state.status))return $("restart").click();
   const button=id==="breakpoint"
-    ? document.querySelector("#code button:focus")||document.querySelector("#code .active button,#code .inspect button")
+    ? codePane.firstElementChild.children[viewLine-1]?.firstChild||document.querySelector("#code .active button,#code .inspect button")
     : $(id);
   button?.click();
 });
@@ -645,5 +1401,5 @@ if(offline){
   $("mode").textContent="离线回放";
   if($("capture"))loadRecording(JSON.parse($("capture").textContent));
   else render();
-}else api("state");
+}else api("state").then(watch);
 </script></body></html>

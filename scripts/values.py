@@ -36,7 +36,7 @@ def describe(value):
 
 
 def summary(scope):
-    values, objects = {}, {}
+    values, objects, scalar_types = {}, {}, {}
     for name, value in scope.items():
         if not isinstance(name, str) or name.startswith("__") or name.startswith("@"):
             continue
@@ -47,9 +47,23 @@ def summary(scope):
         except Exception:
             text, scalar = type(value).__name__, False
         (values if scalar else objects)[name] = text
-    return dict(vars=values, objects=objects)
+        if scalar:
+            scalar_types[name] = type(value).__name__
+    return dict(vars=values, objects=objects, scalarTypes=scalar_types)
 
 
+def inspect_frame(scope, path, offset, start):
+    try:
+        if isinstance(path, str):
+            result = definition(scope, path)
+        else:
+            result = expand(scope, path, offset, start) if path else summary(scope)
+    except Exception as exc:
+        result = dict(error=str(exc)[:200] or type(exc).__name__)
+    return json.dumps(result, ensure_ascii=False)
+
+
+# On-demand inspection
 def members(value):
     for base in (list, tuple):
         if base in type(value).__mro__:
@@ -106,9 +120,25 @@ def expand(scope, path, offset, start):
     return dict(items=rows, total=total)
 
 
-def inspect_frame(scope, path, offset, start):
-    try:
-        result = expand(scope, path, offset, start) if path else summary(scope)
-    except Exception as exc:
-        result = dict(error=str(exc)[:200] or type(exc).__name__)
-    return json.dumps(result, ensure_ascii=False)
+def definition(scope, symbol):
+    """Resolve names without calling model code, properties or __getattr__."""
+    import inspect
+
+    root, *attrs = symbol.split(".")
+    obj = scope[root]
+    for attr in attrs:
+        try:
+            obj = inspect.getattr_static(obj, attr)
+        except AttributeError:
+            # nn.Module registers child layers in _modules.
+            obj = object.__getattribute__(obj, "__dict__")["_modules"][attr]
+    if isinstance(obj, type):
+        return dict(file=inspect.getsourcefile(obj), line=inspect.getsourcelines(obj)[1])
+    if isinstance(obj, (classmethod, staticmethod, types.MethodType)):
+        obj = obj.__func__
+    if not isinstance(obj, types.FunctionType):
+        name = "forward" if any(c.__module__ == "torch.nn.modules.module" for c in type(obj).__mro__) else "__call__"
+        obj = inspect.getattr_static(type(obj), name)
+    if not isinstance(obj, types.FunctionType):
+        return {}
+    return dict(file=obj.__code__.co_filename, line=obj.__code__.co_firstlineno)
